@@ -1,0 +1,78 @@
+{
+  "url": "https://bsc-dataseed.bnbchain.org",
+  "retrieved_at": "2026-10-13T21:08:31.712428+00:00",
+  "sha256": "0528b08a9191a94c520a7e17cefa7c84c29fd2f7e0fe24b27d7eaa3ceb0e968d",
+  "status": "fresh",
+  "request": [
+    {
+      "jsonrpc": "2.0",
+      "id": "chain-id",
+      "method": "eth_chainId",
+      "params": []
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": "tx-0x1cd60484bd722f9a68b33e8b058dabcccd937a48a3b0fce4d7669fe475018a56",
+      "method": "eth_getTransactionByHash",
+      "params": [
+        "0x1cd60484bd722f9a68b33e8b058dabcccd937a48a3b0fce4d7669fe475018a56"
+      ]
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": "receipt-0x1cd60484bd722f9a68b33e8b058dabcccd937a48a3b0fce4d7669fe475018a56",
+      "method": "eth_getTransactionReceipt",
+      "params": [
+        "0x1cd60484bd722f9a68b33e8b058dabcccd937a48a3b0fce4d7669fe475018a56"
+      ]
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": "tx-0x38ce07581252f5e8c380229ed1020341b37ffa152182f984549e3dbc184bb31c",
+      "method": "eth_getTransactionByHash",
+      "params": [
+        "0x38ce07581252f5e8c380229ed1020341b37ffa152182f984549e3dbc184bb31c"
+      ]
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": "receipt-0x38ce07581252f5e8c380229ed1020341b37ffa152182f984549e3dbc184bb31c",
+      "method": "eth_getTransactionReceipt",
+      "params": [
+        "0x38ce07581252f5e8c380229ed1020341b37ffa152182f984549e3dbc184bb31c"
+      ]
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": "tx-0x633f1127e9dd9d29ba400e48722631a950f43b84b5f0671ae319bef500e1d34c",
+      "method": "eth_getTransactionByHash",
+      "params": [
+        "0x633f1127e9dd9d29ba400e48722631a950f43b84b5f0671ae319bef500e1d34c"
+      ]
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": "receipt-0x633f1127e9dd9d29ba400e48722631a950f43b84b5f0671ae319bef500e1d34c",
+      "method": "eth_getTransactionReceipt",
+      "params": [
+        "0x633f1127e9dd9d29ba400e48722631a950f43b84b5f0671ae319bef500e1d34c"
+      ]
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": "tx-0x973c4258d4ad4ed24f1bce6c1485cc69899098012808a65c967356a00d51ede1",
+      "method": "eth_getTransactionByHash",
+      "params": [
+        "0x973c4258d4ad4ed24f1bce6c1485cc69899098012808a65c967356a00d51ede1"
+      ]
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": "receipt-0x973c4258d4ad4ed24f1bce6c1485cc69899098012808a65c967356a00d51ede1",
+      "method": "eth_getTransactionReceipt",
+      "params": [
+        "0x973c4258d4ad4ed24f1bce6c1485cc69899098012808a65c967356a00d51ede1"
+      ]
+    }
+  ]
+}

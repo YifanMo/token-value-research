@@ -92,6 +92,14 @@ test('saved evidence hashes reproduce all projects and daily sums reproduce DeFi
     assert.ok(source?.url.includes('dataType=dailyHoldersRevenue'));
     for(const kind of ['fees','revenue','holders']) {
       const s=p.data_sources.find(s=>s.kind===kind);
+      if (s?.status==='unsupported') {
+        assert.equal(kind,'revenue',`${p.ticker} unsupported source scope`);
+        for(const days of [7,30,90,365]) {
+          assert.equal(p.windows[String(days)][kind].complete,false);
+          assert.equal(p.windows[String(days)][kind].usd,null);
+        }
+        continue;
+      }
       const bytes=fs.readFileSync(new URL(s.response_path,new URL('../web/',import.meta.url)));
       assert.equal(crypto.createHash('sha256').update(bytes).digest('hex'),s.stored_sha256);
       const raw=JSON.parse(bytes);

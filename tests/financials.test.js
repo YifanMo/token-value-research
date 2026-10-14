@@ -89,13 +89,32 @@ test('UNI redemption valuation is preserved without becoming income or blocking 
 test('the current snapshot has no substituted profits; PUMP missing duplicate data and stock event block annual ratios',()=>{
   const snapshot=JSON.parse(fs.readFileSync(new URL('../data/dashboard.json',import.meta.url)));
   for(const p of snapshot.projects) {
-    assert.equal(calculate(p,30,'reported').netIncomeStatus,p.flow?.mode==='reserve_and_gas_burn'?'not_applicable':'missing');
-    assert.equal(calculate(p,30,'reported').peMc,null);
+    const metrics=calculate(p,30,'reported');
+    assert.equal(metrics.netIncomeStatus,p.flow?.mode==='reserve_and_gas_burn'?'not_applicable':'missing');
+    assert.equal(metrics.peMc,null);assert.equal(metrics.netIncome,null);
     if(p.flow?.mode==='reserve_and_gas_burn') continue;
     for(const kind of ['fees','revenue']) {
       const source=p.data_sources.find(s=>s.kind===kind);
+      const window=p.windows['30'][kind];
+      if (source?.status==='unsupported') {
+        assert.equal(kind,'revenue',`${p.ticker} unsupported scope`);
+        assert.equal(window.complete,false);assert.equal(window.usd,null);
+        assert.equal(metrics.revenue,null);assert.equal(metrics.psRevenueMc,null);
+        continue;
+      }
       const raw=JSON.parse(fs.readFileSync(new URL(source.response_path,new URL('../web/',import.meta.url))));
-      assert.equal(auditResponse(raw,p,30,kind).matches,true,`${p.ticker} ${kind}`);
+      const audit=auditResponse(raw,p,30,kind);
+      assert.equal(audit.complete,window.complete,`${p.ticker} ${kind} coverage`);
+      assert.equal(audit.matches,audit.complete?true:null,`${p.ticker} ${kind} sum`);
+      if (!window.complete) {
+        assert.equal(window.usd,null,`${p.ticker} ${kind} unknown is not zero`);
+        if (window.normalization_rule) {
+          assert.ok(window.normalization_issues?.length>0,`${p.ticker} ${kind} documented normalization gap`);
+          assert.deepEqual(audit.issues,window.normalization_issues,`${p.ticker} ${kind} independent gap proof`);
+        } else assert.ok(window.coverage_days<window.days,`${p.ticker} ${kind} missing-day coverage`);
+        if(kind==='revenue')assert.equal(metrics.psRevenueMc,null,`${p.ticker} raw/observed income must not fill gaps`);
+        if(kind==='fees')assert.equal(metrics.feeCapture,null,`${p.ticker} raw/observed fees must not fill gaps`);
+      }
     }
   }
   const pump=snapshot.projects.find(p=>p.ticker==='PUMP');

@@ -1,0 +1,37 @@
+{
+  "date": "2026-10-12",
+  "complete": true,
+  "spent_usdt": "52450.0286187000000",
+  "bought_aster": "74242.52000000",
+  "buy_fill_count": 711,
+  "sources": [
+    {
+      "source_key": "aster-fills-1791763200000-1791849599999",
+      "url": "https://tapi.asterdex.com/info",
+      "retrieved_at": "2026-10-13T21:18:09.405311+00:00",
+      "sha256": "974d320f6a11f6f95cb8eb4da9aaf86421d3f7dfed5321958904c611168be5cf",
+      "status": "fresh",
+      "request": {
+        "id": 1,
+        "jsonrpc": "2.0",
+        "method": "aster_spotUserFills",
+        "params": [
+          "0xa0edBaBcb48034e368de286b49F9603C7AfA1b60",
+          "ASTERUSDT",
+          1791763200000,
+          1791849599999,
+          "latest"
+        ]
+      },
+      "response_path": "../data/responses/974d320f6a11f6f95cb8eb4da9aaf86421d3f7dfed5321958904c611168be5cf.json",
+      "stored_sha256": "974d320f6a11f6f95cb8eb4da9aaf86421d3f7dfed5321958904c611168be5cf"
+    }
+  ],
+  "failures": [],
+  "evidence": "official_public_trade_index",
+  "note": "仅计BUY ASTERUSDT的qty×price成交名义USDT；无佣金和交易哈希，不是独立receipt证明。",
+  "provider_holder_usd": 52448.0,
+  "difference_from_provider": 2.0286187,
+  "reconciliation": "difference_observed",
+  "reconciliation_note": "保留两个来源的各自抓取时点及金额差异；不以官方USDT成交审核覆盖上游美元序列，也不假设已经逐笔对平。"
+}

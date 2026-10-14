@@ -10,7 +10,8 @@ export function createRangeEngine(reader = createVerifiedReader()) {
     const errors = [];
     const output = await mapLimited(projects, 2, async project => {
       const kinds = isReserveBurn(project) ? ['chain_fees','gas_burn_policy_estimate'] : ['fees','revenue','holders'];
-      const candidates = [...(project.data_sources || []).filter(source => kinds.includes(source.kind)),
+      const candidates = [...(project.data_sources || []).filter(source => kinds.includes(source.kind)
+        && !(source.kind==='revenue' && source.status==='unsupported')),
         ...(project.windows?.['30']?.flow_distributions?.sources || []).filter(source => ['supply', 'protocol'].includes(source.kind))];
       const byKind = new Map();
       for (const source of candidates) {

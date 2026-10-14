@@ -425,10 +425,12 @@ class MultiYearHistory(unittest.TestCase):
         expected = {'coingecko:' + coin for _, coin in refresh.PROJECTS.values()} | {'coingecko:bitcoin', 'coingecko:solana'}
         self.assertEqual({coin for coins in groups for coin in coins}, expected)
         self.assertEqual(sum(len(coins) for coins in groups), len(expected))
-        for ranges in groups.values():
-            self.assertEqual(len(ranges), 36)
-            self.assertEqual(ranges[0][0], self.timestamp('2020-01-01'))
-            self.assertEqual(sum(span for _, span in ranges), 2466)
+        for coins,ranges in groups.items():
+            first=min(refresh.COIN_PRICE_STARTS.get(coin.removeprefix('coingecko:'),refresh.SUPPLEMENTAL_PRICE_START) for coin in coins)
+            days=(self.cutoff-first).days+1
+            self.assertEqual(len(ranges), (days+69)//70)
+            self.assertEqual(ranges[0][0], self.timestamp(first.isoformat()))
+            self.assertEqual(sum(span for _, span in ranges), days)
             for index in range(1, len(ranges)):
                 self.assertEqual(ranges[index][0], ranges[index - 1][0] + ranges[index - 1][1] * 86400)
             self.assertEqual(ranges[-1][0] + (ranges[-1][1] - 1) * 86400, self.timestamp('2026-10-01'))
@@ -552,7 +554,9 @@ class FeeNormalization(unittest.TestCase):
 
     def test_saved_window_fee_duplicate_is_reconstructed_from_children(self):
         root=pathlib.Path(__file__).parents[1]
-        raw=refresh.load(root/'data/raw/llama-hyperliquid-fees.json')
+        # Fixed reviewed response: a later upstream methodology change must
+        # invalidate live normalization, not rewrite this historical fixture.
+        raw=refresh.load(root/'data/responses/e1d72c232c1facaafb49a599794aa9cd0a0bf5eead67522c2d28fdc0421448ea.json')
         profile=next(p for p in refresh.load(root/'data/profiles.json') if p['ticker']=='HYPE')
         values,excluded,statuses,issues=refresh.normalize_fees(raw,self.cutoff,profile['fee_normalization'])
         for days,total,duplicate in [(7,13738019,106486),(30,70889789,556924),(90,187730934,1429830),(365,900083023,6909876)]:
@@ -599,8 +603,10 @@ class FlowComposition(unittest.TestCase):
         profile=next(p for p in refresh.load(root/'data/profiles.json') if p['ticker']=='PUMP')
         expected={'fees':[(7,48884681),(30,159514205),(90,380312174)],
                   'revenue':[(7,16180854),(30,49859813),(90,136556805)]}
+        hashes={'fees':'7633023ccab9db4f28d62eca5b1551748ace27b8c0f1e322cb6df09163183bf9',
+                'revenue':'15bc6c45d66068000a6529273ea793dfe21b4d75ab5a815720a162be600542f5'}
         for kind,windows in expected.items():
-            raw=refresh.load(root/f'data/raw/llama-pump-{kind}.json')
+            raw=refresh.load(root/f'data/responses/{hashes[kind]}.json')
             rule=profile['flow_normalizations'][kind]
             values,_,_,issues=refresh.normalize_fees(raw,self.cutoff,rule)
             for days,total in windows:

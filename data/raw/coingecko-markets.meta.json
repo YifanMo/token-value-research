@@ -1,6 +1,6 @@
 {
-  "url": "https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids=hyperliquid,pump-fun,uniswap,jupiter-exchange-solana,raydium,pancakeswap-token,binancecoin,aave",
-  "retrieved_at": "2026-10-03T08:30:21.636915+00:00",
-  "sha256": "af1bdeb4afb63cd6e75707289380a3797378f231d51c87db5a49ecf10709d399",
+  "url": "https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids=hyperliquid,pump-fun,uniswap,jupiter-exchange-solana,raydium,pancakeswap-token,binancecoin,aave,aster-2",
+  "retrieved_at": "2026-10-13T21:05:43.904596+00:00",
+  "sha256": "ad31e11b0e4f67c47d415139c64aa2426545ca8853f9a047a672a9bceedd2458",
   "status": "fresh"
 }

@@ -163,7 +163,8 @@ test('arbitrary range aggregation reproduces the saved thirty-day snapshot for a
     const original = p.windows['30'];
     const sources = [...p.data_sources, ...(original.flow_distributions?.sources || [])];
     const kinds=p.flow?.mode==='reserve_and_gas_burn'?['chain_fees','gas_burn_policy_estimate']:['fees','revenue','holders','supply','protocol'];
-    const raws = Object.fromEntries(sources.filter(source => kinds.includes(source.kind))
+    const raws = Object.fromEntries(sources.filter(source => kinds.includes(source.kind)
+      && !(source.kind==='revenue'&&source.status==='unsupported'))
       .map(source => [source.kind, JSON.parse(fs.readFileSync(new URL(source.response_path, webRoot)))]));
     const before = structuredClone(p);
     const ranged = createRangeProject(p, original.fees.start, original.fees.end, raws);

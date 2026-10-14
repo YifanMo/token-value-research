@@ -156,5 +156,6 @@ test('BNB sorting follows the selected trailing-year end, independent of short w
   const historical=bnbAnnualBurnStats(p,'2026-07-14');
   assert.notEqual(historical.yieldMc,annual.yieldMc);
   assert.equal(comparisonSortValue(p,'yieldMc',{...context,end:'2026-07-14'}),historical.yieldMc);
-  assert.equal(comparisonSortValue(p,'yieldMc',{...context,end:'2026-10-04'}),null);
+  const beyondSnapshot=new Date(Date.parse(end+'T00:00:00Z')+86400000).toISOString().slice(0,10);
+  assert.equal(comparisonSortValue(p,'yieldMc',{...context,end:beyondSnapshot}),null);
 });

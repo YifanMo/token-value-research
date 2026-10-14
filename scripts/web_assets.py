@@ -10,6 +10,7 @@ import json
 from pathlib import Path
 import re
 import tempfile
+from urllib.parse import unquote, urlparse
 
 ROOT = Path(__file__).resolve().parents[1]
 CHART_FIELDS = ("date", "fees", "revenue", "holders", "price", "btc", "sol", "gas_burn_estimate_usd")
@@ -34,6 +35,37 @@ def write_atomic(path, body):
     finally:
         if temporary and temporary.exists():
             temporary.unlink()
+
+
+def project_price_sources(project):
+    """Deliver the asset and comparison-price evidence without unrelated pools.
+
+    The full research snapshot retains every source. Keep unrecognized metadata
+    rather than dropping evidence on a parsing assumption, and use the URL that
+    actually produced a cached response, not a later failed request's URL.
+    """
+    price_source = project.get("price_source")
+    market_url = project.get("market", {}).get("source", "")
+    coin_path = unquote(urlparse(market_url).path).rstrip("/").split("/")
+    if (not isinstance(price_source, dict) or len(coin_path) < 3
+            or coin_path[-2] != "coins" or not coin_path[-1]):
+        return price_source
+    supplemental = price_source.get("supplemental")
+    if not isinstance(supplemental, dict) or not isinstance(supplemental.get("sources"), list):
+        return price_source
+    needed = {"coingecko:" + coin_path[-1], "coingecko:bitcoin", "coingecko:solana"}
+    relevant = []
+    for source in supplemental["sources"]:
+        actual_url = source.get("response_url") or source.get("url", "")
+        parsed = urlparse(actual_url)
+        path = unquote(parsed.path)
+        if parsed.hostname != "coins.llama.fi" or not path.startswith("/chart/"):
+            relevant.append(source)
+            continue
+        coins = set(path[len("/chart/"):].split(","))
+        if coins & needed:
+            relevant.append(source)
+    return {**price_source, "supplemental": {**supplemental, "sources": relevant}}
 
 
 def generate_web_assets(snapshot, root=ROOT):
@@ -86,6 +118,8 @@ def generate_web_assets(snapshot, root=ROOT):
                   for row in history if recent_start <= row["date"] <= cutoff_string]
         recent_rows += len(recent)
         light_project = {**project, "history": recent}
+        if "price_source" in project:
+            light_project["price_source"] = project_price_sources(project)
         # BNB's full daily fee/model maps duplicate the lazy history. Keep
         # aggregate windows and provenance, loading old observations on demand.
         if isinstance(project.get("burns"), dict):

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import {HistoryLoader, createVerifiedReader} from '../web/data-loader.js';
 import {createRangeEngine} from '../web/range-engine.js';
 import {selectedChartData} from '../web/charts.js';
@@ -106,7 +107,8 @@ test('worker range results match full archived aggregation for every registered 
   assert.deepEqual(result.errors, []);
   for (const original of full.projects) {
     const kinds=original.flow?.mode==='reserve_and_gas_burn'?['chain_fees','gas_burn_policy_estimate']:['fees','revenue','holders'];
-    const sources = [...original.data_sources.filter(source=>kinds.includes(source.kind)), ...(original.windows['30'].flow_distributions?.sources || [])];
+    const sources = [...original.data_sources.filter(source=>kinds.includes(source.kind)
+      && !(source.kind==='revenue'&&source.status==='unsupported')), ...(original.windows['30'].flow_distributions?.sources || [])];
     const responses = Object.fromEntries(sources.map(source => [source.kind, JSON.parse(fs.readFileSync(new URL(source.response_path, webRoot)))]));
     const expected = createRangeProject(original, start, end, responses);
     const actual = result.projects.find(p => p.ticker === original.ticker);
@@ -117,23 +119,30 @@ test('worker range results match full archived aggregation for every registered 
 });
 
 test('one failed source preserves every project and marks only affected flow unknown; a retry restores it', async () => {
-  const {reader} = readerFixture();
-  const target = lite.projects.find(p => p.ticker === 'HYPE').data_sources.find(source => source.kind === 'holders').response_path;
+  const time=date=>Date.parse(date+'T00:00:00Z')/1000;
+  const payload=amount=>JSON.stringify({totalDataChart:[[time('2026-09-30'),amount],[time('2026-10-01'),amount]]});
+  const bodies=new Map([['failure-fees.json',payload(100)],['failure-holders.json',payload(25)],['other-fees.json',payload(10)]]);
+  const source=(kind,path)=>({kind,response_path:path,stored_sha256:crypto.createHash('sha256').update(bodies.get(path)).digest('hex')});
+  const metadata=[{ticker:'FAIL',data_sources:[source('fees','failure-fees.json'),source('holders','failure-holders.json')]},
+    {ticker:'OTHER',data_sources:[source('fees','other-fees.json')]}];
+  const reader=createVerifiedReader(async path=>new Response(bodies.get(path)));
+  const target='failure-holders.json';
   let fail = true;
   const engine = createRangeEngine(async source => {
     if (fail && source.kind === 'holders' && source.response_path === target) throw Error('fixture failure');
     return reader(source);
   });
-  const metadata = lite.projects.map(({history, ...project}) => project);
   const result = await engine(metadata, '2026-09-30', '2026-10-01');
-  assert.equal(result.projects.length, full.projects.length);
+  assert.equal(result.projects.length, metadata.length);
   assert.equal(result.errors.length, 1);
-  const hype = result.projects.find(p => p.ticker === 'HYPE');
-  assert.equal(hype.window.holders.usd, null);
-  assert.equal(hype.window.holders.source_available, false);
-  assert.ok(hype.window.fees.usd > 0);
+  const affected = result.projects.find(p => p.ticker === 'FAIL');
+  assert.equal(affected.window.holders.usd, null);
+  assert.equal(affected.window.holders.source_available, false);
+  assert.equal(affected.window.fees.usd,200);
+  assert.equal(result.projects.find(p=>p.ticker==='OTHER').window.fees.usd,20);
   fail = false;
   const retried = await engine(metadata, '2026-09-30', '2026-10-01');
   assert.deepEqual(retried.errors, []);
-  assert.ok(retried.projects.find(p => p.ticker === 'HYPE').window.holders.usd > 0);
+  assert.equal(retried.projects.find(p => p.ticker === 'FAIL').window.holders.usd,50);
+  assert.equal(retried.projects.find(p => p.ticker === 'OTHER').window.fees.usd,20);
 });

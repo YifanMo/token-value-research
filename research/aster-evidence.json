@@ -1,0 +1,176 @@
+{
+  "reviewed_on": "2026-10-14",
+  "ticker": "ASTER",
+  "sources": [
+    {
+      "title": "tokenomics",
+      "url": "https://docs.asterdex.com/usdaster-token/tokenomics.md",
+      "retrieved_at": "2026-10-13T20:54:35.016238+00:00",
+      "sha256": "8d7a0f5350d89068232069a4d9180bc8f5c4161f4c7ec5d5520c87218dc46390",
+      "stored_sha256": "8d7a0f5350d89068232069a4d9180bc8f5c4161f4c7ec5d5520c87218dc46390",
+      "response_path": "../data/responses/8d7a0f5350d89068232069a4d9180bc8f5c4161f4c7ec5d5520c87218dc46390.md"
+    },
+    {
+      "title": "buybacks",
+      "url": "https://docs.asterdex.com/usdaster-token/buyback-program.md",
+      "retrieved_at": "2026-10-13T20:54:36.976926+00:00",
+      "sha256": "45e89ef50c05ab7950aa0656e123c6d2c85f60c6a911c3c18a0808c8e94241e5",
+      "stored_sha256": "45e89ef50c05ab7950aa0656e123c6d2c85f60c6a911c3c18a0808c8e94241e5",
+      "response_path": "../data/responses/45e89ef50c05ab7950aa0656e123c6d2c85f60c6a911c3c18a0808c8e94241e5.md",
+      "status": "not_found",
+      "usable_as_evidence": false,
+      "note": "该URL返回Page Not Found；保留抓取记录。现行回购机制依据tokenomics正文和2026-06-17官方公告。",
+      "fallback_url": "https://docs.asterdex.com/usdaster-token/tokenomics.md"
+    },
+    {
+      "title": "verified_contract",
+      "url": "https://sourcify.dev/server/v2/contract/56/0x000Ae314E2A2172a039B26378814C252734f556A?fields=sources,abi",
+      "retrieved_at": "2026-10-13T20:54:38.164291+00:00",
+      "sha256": "2421648acbb41bab5c59dfba2f4e0105ef773f47ab1be2f64adbd16c77045888",
+      "stored_sha256": "2421648acbb41bab5c59dfba2f4e0105ef773f47ab1be2f64adbd16c77045888",
+      "response_path": "../data/responses/2421648acbb41bab5c59dfba2f4e0105ef773f47ab1be2f64adbd16c77045888.json"
+    },
+    {
+      "title": "staking",
+      "url": "https://docs.asterdex.com/aster-chain/staking.md",
+      "retrieved_at": "2026-10-13T21:02:04.843688+00:00",
+      "sha256": "8ac070112d3118b94046a84d84a40dac95e17b2df7fd1c523903d8a66a598d5f",
+      "stored_sha256": "8ac070112d3118b94046a84d84a40dac95e17b2df7fd1c523903d8a66a598d5f",
+      "response_path": "../data/responses/8ac070112d3118b94046a84d84a40dac95e17b2df7fd1c523903d8a66a598d5f.md"
+    },
+    {
+      "title": "overview",
+      "url": "https://docs.asterdex.com/usdaster-token/overview.md",
+      "retrieved_at": "2026-10-13T21:02:04.823757+00:00",
+      "sha256": "0636c6f917fab74560483a603946b91d641e35697dec5dffa72145fd0aeece78",
+      "stored_sha256": "0636c6f917fab74560483a603946b91d641e35697dec5dffa72145fd0aeece78",
+      "response_path": "../data/responses/0636c6f917fab74560483a603946b91d641e35697dec5dffa72145fd0aeece78.md"
+    },
+    {
+      "title": "tge",
+      "url": "https://docs.asterdex.com/usdaster-token/tge.md",
+      "retrieved_at": "2026-10-13T21:02:04.836733+00:00",
+      "sha256": "83e732c1be6e7bffc6ebaae470d098d71a697829fec195d202f27428b1833d12",
+      "stored_sha256": "83e732c1be6e7bffc6ebaae470d098d71a697829fec195d202f27428b1833d12",
+      "response_path": "../data/responses/83e732c1be6e7bffc6ebaae470d098d71a697829fec195d202f27428b1833d12.md"
+    },
+    {
+      "title": "spot-adapter",
+      "url": "https://raw.githubusercontent.com/DefiLlama/dimension-adapters/e40c2addfa276cc12ef7d2752f17142ead734a48/fees/aster-spot/index.ts",
+      "retrieved_at": "2026-10-13T21:02:04.992954+00:00",
+      "sha256": "18bbcdf78937085fb835c0c0e603e210715dd25b077b2143d1a03b5186ad90a4",
+      "stored_sha256": "18bbcdf78937085fb835c0c0e603e210715dd25b077b2143d1a03b5186ad90a4",
+      "response_path": "../data/responses/18bbcdf78937085fb835c0c0e603e210715dd25b077b2143d1a03b5186ad90a4.txt"
+    },
+    {
+      "title": "perps-adapter",
+      "url": "https://raw.githubusercontent.com/DefiLlama/dimension-adapters/d40b4ef1fe482eb6f52b18a38e42360967670649/fees/apollox/index.ts",
+      "retrieved_at": "2026-10-13T21:02:05.619565+00:00",
+      "sha256": "eaa8c187b28bdb8f2e373ac61efbfda057248efdf2879f6d1129f076ab26dce2",
+      "stored_sha256": "eaa8c187b28bdb8f2e373ac61efbfda057248efdf2879f6d1129f076ab26dce2",
+      "response_path": "../data/responses/eaa8c187b28bdb8f2e373ac61efbfda057248efdf2879f6d1129f076ab26dce2.txt"
+    },
+    {
+      "title": "team-delay",
+      "url": "https://api.fxtwitter.com/Aster_DEX/status/2094696765257859532",
+      "retrieved_at": "2026-10-13T21:02:05.518631+00:00",
+      "sha256": "e662138aa12b166a6af8c012f903231caf1ba9cd7132d750540492f3082a6ef2",
+      "stored_sha256": "e662138aa12b166a6af8c012f903231caf1ba9cd7132d750540492f3082a6ef2",
+      "response_path": "../data/responses/e662138aa12b166a6af8c012f903231caf1ba9cd7132d750540492f3082a6ef2.json",
+      "origin_url": "https://x.com/Aster_DEX/status/2094696765257859532",
+      "evidence": "issuer_statement_via_third_party_mirror",
+      "published_at": "2026-09-01T08:00:01+00:00"
+    },
+    {
+      "title": "ecosystem-release",
+      "url": "https://api.fxtwitter.com/Aster_DEX/status/2038602264437489700",
+      "retrieved_at": "2026-10-13T21:02:05.527389+00:00",
+      "sha256": "240ef84f946a2c0614f1cdc5fe26b032d17b1c42c3f28634f844ccb4a73595b5",
+      "stored_sha256": "240ef84f946a2c0614f1cdc5fe26b032d17b1c42c3f28634f844ccb4a73595b5",
+      "response_path": "../data/responses/240ef84f946a2c0614f1cdc5fe26b032d17b1c42c3f28634f844ccb4a73595b5.json",
+      "origin_url": "https://x.com/Aster_DEX/status/2038602264437489700",
+      "evidence": "issuer_statement_via_third_party_mirror",
+      "published_at": "2026-03-30T13:00:29+00:00"
+    },
+    {
+      "title": "burn-june",
+      "url": "https://api.fxtwitter.com/Aster_DEX/status/2071494935946416350",
+      "retrieved_at": "2026-10-13T21:02:05.741250+00:00",
+      "sha256": "abe84f85f38c652305a84ac8e915a718668d7f4e55e9fe3bc890ffaaebe83482",
+      "stored_sha256": "abe84f85f38c652305a84ac8e915a718668d7f4e55e9fe3bc890ffaaebe83482",
+      "response_path": "../data/responses/abe84f85f38c652305a84ac8e915a718668d7f4e55e9fe3bc890ffaaebe83482.json",
+      "origin_url": "https://x.com/Aster_DEX/status/2071494935946416350",
+      "evidence": "issuer_statement_via_third_party_mirror",
+      "published_at": "2026-06-29T07:24:13+00:00"
+    },
+    {
+      "title": "burn-august",
+      "url": "https://api.fxtwitter.com/Aster_DEX/status/2091791502557290802",
+      "retrieved_at": "2026-10-13T21:02:06.529427+00:00",
+      "sha256": "1c5ff356fb1825e1918ed09bdc6e93d74fa65fbcef16b72c40a1c47d972acf69",
+      "stored_sha256": "1c5ff356fb1825e1918ed09bdc6e93d74fa65fbcef16b72c40a1c47d972acf69",
+      "response_path": "../data/responses/1c5ff356fb1825e1918ed09bdc6e93d74fa65fbcef16b72c40a1c47d972acf69.json",
+      "origin_url": "https://x.com/Aster_DEX/status/2091791502557290802",
+      "evidence": "issuer_statement_via_third_party_mirror",
+      "published_at": "2026-08-24T07:35:32+00:00"
+    },
+    {
+      "title": "burn-october",
+      "url": "https://api.fxtwitter.com/Aster_DEX/status/2107128799771124169",
+      "retrieved_at": "2026-10-13T21:02:06.236411+00:00",
+      "sha256": "a5c122338648aa2441d4ae853b3df5e0066187b99e2fd51bac970b62687d4fdd",
+      "stored_sha256": "a5c122338648aa2441d4ae853b3df5e0066187b99e2fd51bac970b62687d4fdd",
+      "response_path": "../data/responses/a5c122338648aa2441d4ae853b3df5e0066187b99e2fd51bac970b62687d4fdd.json",
+      "origin_url": "https://x.com/Aster_DEX/status/2107128799771124169",
+      "evidence": "issuer_statement_via_third_party_mirror",
+      "published_at": "2026-10-05T15:20:29+00:00"
+    },
+    {
+      "title": "upgrade-june",
+      "url": "https://api.fxtwitter.com/Aster_DEX/status/2067217075089867086",
+      "retrieved_at": "2026-10-13T21:02:06.667452+00:00",
+      "sha256": "4eaa57cac3d9078a31e6fc329e30dcb08b8387c5650de7e940632bd2d073f7d5",
+      "stored_sha256": "4eaa57cac3d9078a31e6fc329e30dcb08b8387c5650de7e940632bd2d073f7d5",
+      "response_path": "../data/responses/4eaa57cac3d9078a31e6fc329e30dcb08b8387c5650de7e940632bd2d073f7d5.json",
+      "origin_url": "https://x.com/Aster_DEX/status/2067217075089867086",
+      "evidence": "issuer_statement_via_third_party_mirror",
+      "published_at": "2026-06-17T12:05:32+00:00"
+    },
+    {
+      "title": "first-completed-buyback",
+      "url": "https://api.fxtwitter.com/Aster_DEX/status/1976740728434053197",
+      "retrieved_at": "2026-10-13T21:02:06.712212+00:00",
+      "sha256": "03638a9366de2b41168ad772729e43a2853491329e32f585c9d96b0938645fb6",
+      "stored_sha256": "03638a9366de2b41168ad772729e43a2853491329e32f585c9d96b0938645fb6",
+      "response_path": "../data/responses/03638a9366de2b41168ad772729e43a2853491329e32f585c9d96b0938645fb6.json",
+      "origin_url": "https://x.com/Aster_DEX/status/1976740728434053197",
+      "evidence": "issuer_statement_via_third_party_mirror",
+      "published_at": "2025-10-10T20:04:50+00:00"
+    },
+    {
+      "title": "old-burn-rule",
+      "url": "https://api.fxtwitter.com/Aster_DEX/status/1984195414879576129",
+      "retrieved_at": "2026-10-13T21:02:06.932405+00:00",
+      "sha256": "5a586b842925b3a3da59f147f138b766e6b5d76bffcf56ce61add95540ac930d",
+      "stored_sha256": "5a586b842925b3a3da59f147f138b766e6b5d76bffcf56ce61add95540ac930d",
+      "response_path": "../data/responses/5a586b842925b3a3da59f147f138b766e6b5d76bffcf56ce61add95540ac930d.json",
+      "origin_url": "https://x.com/Aster_DEX/status/1984195414879576129",
+      "evidence": "issuer_statement_via_third_party_mirror",
+      "published_at": "2025-10-31T09:47:06+00:00"
+    }
+  ],
+  "data_policy": {
+    "cash_buyback_scope_from": "2026-06-18",
+    "provider_fees_scope": "Aster Perps, including predecessor APX",
+    "protocol_revenue": "unsupported; not derived from fees",
+    "raw_holder_series": "cash BUY fills after boundary; older wallet receipt valuation kept as historic source",
+    "reserve_burn_samples": "4 issuer-tagged transactions, independent receipts and blocks; incomplete ledger",
+    "supply": "ERC20 totalSupply 8B and dead balance separately; all dead transfers are not all issuer buybacks",
+    "future_release": "old pools enter circulation; no public mint function in exact-match verified contract"
+  },
+  "review_notes": [
+    "Official issuer posts are archived through a third-party reader with original URL/author/time; actual burns are independently verified via BSC RPC.",
+    "Official tokenomics cliff bullet and paragraph differ; monthly team events are an explicit model, not a verified contract release calendar.",
+    "The 99% policy denominator is platform fees; current fee adapter covers Perps only. Cash fills and reserve burn are not added into a 198% distribution."
+  ]
+}

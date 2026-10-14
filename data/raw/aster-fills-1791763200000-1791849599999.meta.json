@@ -1,0 +1,18 @@
+{
+  "url": "https://tapi.asterdex.com/info",
+  "retrieved_at": "2026-10-13T21:18:09.405311+00:00",
+  "sha256": "974d320f6a11f6f95cb8eb4da9aaf86421d3f7dfed5321958904c611168be5cf",
+  "status": "fresh",
+  "request": {
+    "id": 1,
+    "jsonrpc": "2.0",
+    "method": "aster_spotUserFills",
+    "params": [
+      "0xa0edBaBcb48034e368de286b49F9603C7AfA1b60",
+      "ASTERUSDT",
+      1791763200000,
+      1791849599999,
+      "latest"
+    ]
+  }
+}

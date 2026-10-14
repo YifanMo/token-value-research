@@ -116,6 +116,28 @@ class WebAssetDelivery(unittest.TestCase):
             web_assets.generate_web_assets(self.snapshot, self.root)
         self.assertEqual(writes[-1], 'dashboard-lite.json')
 
+    def test_price_evidence_keeps_asset_and_benchmarks_using_actual_response_url(self):
+        project = self.snapshot['projects'][0]
+        project['market']['source'] = 'https://www.coingecko.com/en/coins/aster-2'
+        def source(key, coins):
+            return {'source_key': key, 'url': 'https://coins.llama.fi/chart/' + coins,
+                    'sha256': key, 'response_path': '../data/responses/' + key + '.json'}
+        asset = source('asset', 'coingecko%3Aaster-2')
+        benchmark = source('benchmark', 'coingecko:bitcoin,coingecko:solana')
+        unrelated = source('unrelated', 'coingecko:aave')
+        collision = source('prefix', 'coingecko:aster-20')
+        cached = {**source('cached', 'coingecko:aster-2'),
+                  'response_url': 'https://coins.llama.fi/chart/coingecko:aave',
+                  'requested_url': 'https://coins.llama.fi/chart/coingecko:aster-2'}
+        unknown = {'response_path': '../data/responses/legacy-evidence.json'}
+        project['price_source']['supplemental']['sources'] = [asset, benchmark, unrelated, collision, cached, unknown]
+        before = copy.deepcopy(self.snapshot)
+        web_assets.generate_web_assets(self.snapshot, self.root)
+        delivered = self.lite()['projects'][0]['price_source']['supplemental']['sources']
+        self.assertEqual(delivered, [asset, benchmark, unknown])
+        self.assertEqual(self.snapshot, before)
+        self.assertEqual(self.full_path.read_bytes(), self.full_bytes)
+
     def test_bnb_duplicate_daily_maps_are_lazy_but_window_evidence_stays(self):
         bnb = copy.deepcopy(self.snapshot['projects'][0])
         bnb['ticker'] = 'BNB'

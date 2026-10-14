@@ -6,7 +6,7 @@ import {buildConclusion} from './conclusions.js';
 import {validateDateRange} from './periods.js';
 import {selectedChartData} from './charts.js';
 import {HistoryLoader} from './data-loader.js';
-import {isReserveBurn, statisticLabel, isHypeFeeReconciliation, captureBadge, HOLDER_RETURN_RULE} from './models.js';
+import {isReserveBurn, statisticLabel, isHypeFeeReconciliation, captureBadge, HOLDER_RETURN_RULE, onchainSupplySummary} from './models.js';
 import {burnFinancialMarkup, burnStats, bnbAnnualBurnStats} from './burns.js';
 import {feeReconciliationMarkup} from './fee-view.js';
 import {sortProjects} from './comparison-sort.js';
@@ -35,7 +35,7 @@ const signed = value => known(value) ? `${value>0?'+':''}${pct(value)}` : '缺�
 const metricPair = (a,b) => valuationPair(a,b,pct);
 const multiple = value => known(value) ? `${value.toFixed(2)}x` : '—';
 const valuationPair = (a,b,format=multiple) => `<span class="valuation-pair"><span class="valuation-row"><span class="valuation-label" title="按已经流通的代币估值">流通市值</span><span class="valuation-value">${format(a)}</span></span><span class="valuation-row"><span class="valuation-label" title="CoinGecko完全稀释估值，考虑尚未流通的供应">FDV</span><span class="valuation-value">${format(b)}</span></span></span>`;
-const holderScopeLabel = scope => scope?.status === 'requires_action' ? '额外参与收益已排除' : '旧分成待拆分';
+const holderScopeLabel = scope => scope?.label || (scope?.status === 'requires_action' ? '额外参与收益已排除' : '旧分成待拆分');
 const holderMultipleMarkup = ref => ref.holderScope?.eligible === false
   ? `<span class="cell-tag">${holderScopeLabel(ref.holderScope)}</span>` : valuationPair(ref.peMc,ref.peFdv);
 const link = source => `<a href="${esc(source.url)}" target="_blank" rel="noreferrer">${esc(source.title)}</a>`;
@@ -317,6 +317,11 @@ async function openFinancial(ticker) {
   $('#source-dialog').scrollTop=0;
   await Promise.allSettled(['fees','revenue','holders'].map(async kind=>{
     const source=project.data_sources.find(s=>s.kind===kind);
+    if (kind==='revenue' && source?.status==='unsupported') {
+      const result=$('#financial-proof-'+kind);result.className='muted';
+      result.textContent='此来源不提供独立协议收入；该项保留未知，不影响手续费与回购金额。';
+      return;
+    }
     try {
       if (!source?.response_path) throw Error('未保存本次响应');
       const response=await fetch(source.response_path,{cache:'no-store',signal:request.signal});
@@ -402,6 +407,12 @@ function historyCoverageMarkup(project) {
   return `<details class="source-detail history-coverage"><summary>历史数据覆盖与价格来源</summary><div class="table-wrap"><table><thead><tr><th>数据项</th><th>实际有记录的起止日期</th><th>观察天数 / 跨度</th><th>跨度内缺日</th></tr></thead><tbody>${rows}</tbody></table></div><p>以上为归一化后的实际记录覆盖；起止范围不表示中间每天齐全。已确认政策生效前为零的日期仅在计算窗口时单列，不伪装成API观测。自定义时间段缺日则总额与年化显示未知。</p><p>近一年价格优先采用CoinGecko；更早部分采用${esc(supplemental?.provider||'尚未接入补充源')}，目标${esc(supplemental?.target_time||'未知')}、容差${esc(supplemental?.tolerance_seconds??'未知')}秒，保留实际采样时间，不做缺日插值，也不是交易所收盘价。</p>${supplemental?.sources?.length?`<details class="source-detail"><summary>查看历史价格的${supplemental.sources.length}份API返回与抓取时间</summary><p>${link({title:'补充接口官方说明',url:supplemental.documentation})}</p><ul>${supplemental.sources.map(source=>`<li>${esc(source.source_key)} · ${esc(source.retrieved_at||'未知')} · ${esc(source.status)}<br>${link({title:'本次JSON',url:source.response_path})} · ${link({title:'对应在线API',url:source.url})}${source.refresh_error?` · ${esc(source.refresh_error)}`:''}</li>`).join('')}</ul></details>`:''}</details>`;
 }
 
+function onchainSupplyMarkup(project) {
+  const summary=onchainSupplySummary(project);
+  if (!summary) return '';
+  return `<details class="card"><summary>独立链上供应核验 · ${esc(summary.chain)}</summary>${summary.fields.map(field=>`<p>${esc(field.label)}：${esc(field.value)}${field.unit?' '+esc(field.unit):''}</p>`).join('')}<p>${esc(summary.note)}</p><p class="data-status">RPC抓取时间：${esc(summary.retrievedAt)}</p>${summary.sources.length?`<div class="sources">${summary.sources.map(source=>`${source.url?link({title:'核验来源',url:source.url}):''} ${source.response_path?link({title:'本次保存响应',url:source.response_path}):''}`).join(' ')}</div>`:''}</details>`;
+}
+
 function renderDetail() {
   $('#detail').hidden=!state.detailOpen;
   $('#close-detail').hidden=!state.detailOpen;
@@ -419,7 +430,7 @@ function renderDetail() {
   <details class="card detail-disclosure"><summary>业务与回购机制</summary><h3>收入从哪里来</h3><p>${esc(project.business)}</p><h3>持续性与周期</h3><p>${esc(project.sustainability)}</p><h3>进入代币的路径</h3><p>${esc(project.capture.policy)}</p><p><strong>分母：</strong>${esc(project.capture.denominator)}</p><p><strong>数据口径：</strong>${esc(project.capture.basis)}</p></details>
   </section><section id="panel-supply" data-detail-panel="supply" role="tabpanel" aria-labelledby="tab-supply" hidden>
   <article class="card"><h3>供应与稀释</h3><div class="mini-stats"><div><span>当前流通量</span><strong>${amount(project.market.circulating_supply)}</strong></div><div><span>数据源总量</span><strong>${amount(project.market.total_supply)}</strong></div><div><span>最大供应量</span><strong>${amount(project.market.max_supply)}</strong></div><div><span>初始分配量</span><strong>${amount(project.initial_supply)}</strong></div></div><div class="allocation" aria-label="初始分配">${(project.allocations||[]).map((x,i)=>`<span style="width:${x.pct}%;--opacity:${.35+i*.11}" title="${esc(x.label)} ${x.pct}%"></span>`).join('')}</div><div class="allocation-labels">${(project.allocations||[]).map(x=>`<span>${esc(x.label)} ${x.pct}%</span>`).join('')}</div><details class="source-detail"><summary>分配与供应口径</summary><p>${esc(project.allocation_note)}</p><p>${esc(project.supply_note)}</p><p class="accent">${esc(project.supply_ledger?.note)}</p></details>${fdvDetailMarkup(project)}</article>
-  ${project.onchain_supply?`<details class="card"><summary>独立链上供应核验</summary><p>实际mint supply：${esc(project.onchain_supply.exact_tokens)} ${esc(project.ticker)} · mint / freeze authority：${project.onchain_supply.mint_authority===null?'null':esc(project.onchain_supply.mint_authority)} / ${project.onchain_supply.freeze_authority===null?'null':esc(project.onchain_supply.freeze_authority)} · finalized slot ${project.onchain_supply.slot}</p><p>${esc(project.onchain_supply.note)}${project.ticker==='PUMP'?' Token-2022可能仍有其他扩展权限；不能概括所有权限已撤销。':''}</p><p class="data-status">RPC抓取时间：${esc(project.onchain_supply.retrieved_at)}</p></details>`:''}
+  ${onchainSupplyMarkup(project)}
   ${supplyDetailMarkup(project)}
   </section><section id="panel-history" data-detail-panel="history" role="tabpanel" aria-labelledby="tab-history" hidden><div id="analysis-surface"></div></section>
   <section id="panel-sources" data-detail-panel="sources" role="tabpanel" aria-labelledby="tab-sources" hidden>

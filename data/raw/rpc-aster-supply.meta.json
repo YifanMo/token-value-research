@@ -1,0 +1,80 @@
+{
+  "url": "https://bsc-dataseed.bnbchain.org",
+  "retrieved_at": "2026-10-13T21:08:30.965582+00:00",
+  "sha256": "b5a43247d819be75bf8b1d3da60b036a82fd3ecc1ba3c03ddb03012047385ef0",
+  "status": "fresh",
+  "request": [
+    {
+      "jsonrpc": "2.0",
+      "id": "chain-id",
+      "method": "eth_chainId",
+      "params": []
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": "supply-block",
+      "method": "eth_getBlockByNumber",
+      "params": [
+        "0x79911d3",
+        false
+      ]
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": "code",
+      "method": "eth_getCode",
+      "params": [
+        "0x000ae314e2a2172a039b26378814c252734f556a",
+        "0x79911d3"
+      ]
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": "total",
+      "method": "eth_call",
+      "params": [
+        {
+          "to": "0x000ae314e2a2172a039b26378814c252734f556a",
+          "data": "0x18160ddd"
+        },
+        "0x79911d3"
+      ]
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": "decimals",
+      "method": "eth_call",
+      "params": [
+        {
+          "to": "0x000ae314e2a2172a039b26378814c252734f556a",
+          "data": "0x313ce567"
+        },
+        "0x79911d3"
+      ]
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": "dead",
+      "method": "eth_call",
+      "params": [
+        {
+          "to": "0x000ae314e2a2172a039b26378814c252734f556a",
+          "data": "0x70a08231000000000000000000000000000000000000000000000000000000000000dead"
+        },
+        "0x79911d3"
+      ]
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": "team",
+      "method": "eth_call",
+      "params": [
+        {
+          "to": "0x000ae314e2a2172a039b26378814c252734f556a",
+          "data": "0x70a0823100000000000000000000000059d851621827dc1dd9e74d13b36d6de1abc03b19"
+        },
+        "0x79911d3"
+      ]
+    }
+  ]
+}

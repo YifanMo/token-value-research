@@ -1,6 +1,6 @@
 {
   "url": "https://api.coingecko.com/api/v3/coins/pump-fun/market_chart?vs_currency=usd&days=365&interval=daily",
-  "retrieved_at": "2026-10-03T08:30:24.063912+00:00",
-  "sha256": "6356289d7010fa14a312efdc69467aa4c7877ece96adb4a2382609600c202ad4",
+  "retrieved_at": "2026-10-13T21:05:51.966242+00:00",
+  "sha256": "7f68268d0a9b24b68cb7f1b5810e49bf648243462982a56053ad3f5510882b27",
   "status": "fresh"
 }

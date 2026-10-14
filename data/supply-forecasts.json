@@ -1202,6 +1202,257 @@
         "季度预测和Gas政策模型均不能代替已执行的完整供应台账。"
       ],
       "inventory": null
+    },
+    {
+      "ticker": "ASTER",
+      "verified_on": "2026-10-14",
+      "overview_component_id": "aster-ecosystem-reward-rate",
+      "summary": "生态450K/周是既有池释放情景，团队月度归属延期至2027年。空投、迁移与金库未齐；储备烧毁不等于当期流通减少。",
+      "components": [
+        {
+          "id": "aster-ecosystem-reward-rate",
+          "label": "生态质押池450K/周（延续情景）",
+          "mode": "annual_rate",
+          "evidence": "run_rate",
+          "annual_tokens": 23464285.714285713,
+          "usable_in_float_scenario": true,
+          "effect_label": "旧储备进入流通，非新增mint",
+          "note": "150K Base+300K Loyalty/周；按现行速度延续，不含由手续费市场买回后再次分配的代币，实际参数/资金耗尽可变化。",
+          "sources": [
+            {
+              "title": "官方现行staking奖励",
+              "url": "https://docs.asterdex.com/aster-chain/staking"
+            },
+            {
+              "title": "生态解锁调整公告",
+              "url": "https://x.com/Aster_DEX/status/2038602264437489700"
+            }
+          ]
+        },
+        {
+          "id": "aster-team-monthly-model",
+          "label": "原团队月度归属模型（未扣储备销毁）",
+          "mode": "events",
+          "evidence": "scenario",
+          "coverage_start": "2026-10-14",
+          "coverage_end": "2030-12-31",
+          "events": [
+            {
+              "date": "2027-09-17",
+              "tokens": 10000000
+            },
+            {
+              "date": "2027-10-17",
+              "tokens": 10000000
+            },
+            {
+              "date": "2027-11-17",
+              "tokens": 10000000
+            },
+            {
+              "date": "2027-12-17",
+              "tokens": 10000000
+            },
+            {
+              "date": "2028-01-17",
+              "tokens": 10000000
+            },
+            {
+              "date": "2028-02-17",
+              "tokens": 10000000
+            },
+            {
+              "date": "2028-03-17",
+              "tokens": 10000000
+            },
+            {
+              "date": "2028-04-17",
+              "tokens": 10000000
+            },
+            {
+              "date": "2028-05-17",
+              "tokens": 10000000
+            },
+            {
+              "date": "2028-06-17",
+              "tokens": 10000000
+            },
+            {
+              "date": "2028-07-17",
+              "tokens": 10000000
+            },
+            {
+              "date": "2028-08-17",
+              "tokens": 10000000
+            },
+            {
+              "date": "2028-09-17",
+              "tokens": 10000000
+            },
+            {
+              "date": "2028-10-17",
+              "tokens": 10000000
+            },
+            {
+              "date": "2028-11-17",
+              "tokens": 10000000
+            },
+            {
+              "date": "2028-12-17",
+              "tokens": 10000000
+            },
+            {
+              "date": "2029-01-17",
+              "tokens": 10000000
+            },
+            {
+              "date": "2029-02-17",
+              "tokens": 10000000
+            },
+            {
+              "date": "2029-03-17",
+              "tokens": 10000000
+            },
+            {
+              "date": "2029-04-17",
+              "tokens": 10000000
+            },
+            {
+              "date": "2029-05-17",
+              "tokens": 10000000
+            },
+            {
+              "date": "2029-06-17",
+              "tokens": 10000000
+            },
+            {
+              "date": "2029-07-17",
+              "tokens": 10000000
+            },
+            {
+              "date": "2029-08-17",
+              "tokens": 10000000
+            },
+            {
+              "date": "2029-09-17",
+              "tokens": 10000000
+            },
+            {
+              "date": "2029-10-17",
+              "tokens": 10000000
+            },
+            {
+              "date": "2029-11-17",
+              "tokens": 10000000
+            },
+            {
+              "date": "2029-12-17",
+              "tokens": 10000000
+            },
+            {
+              "date": "2030-01-17",
+              "tokens": 10000000
+            },
+            {
+              "date": "2030-02-17",
+              "tokens": 10000000
+            },
+            {
+              "date": "2030-03-17",
+              "tokens": 10000000
+            },
+            {
+              "date": "2030-04-17",
+              "tokens": 10000000
+            },
+            {
+              "date": "2030-05-17",
+              "tokens": 10000000
+            },
+            {
+              "date": "2030-06-17",
+              "tokens": 10000000
+            },
+            {
+              "date": "2030-07-17",
+              "tokens": 10000000
+            },
+            {
+              "date": "2030-08-17",
+              "tokens": 10000000
+            },
+            {
+              "date": "2030-09-17",
+              "tokens": 10000000
+            },
+            {
+              "date": "2030-10-17",
+              "tokens": 10000000
+            },
+            {
+              "date": "2030-11-17",
+              "tokens": 10000000
+            },
+            {
+              "date": "2030-12-17",
+              "tokens": 10000000
+            }
+          ],
+          "usable_in_float_scenario": false,
+          "effect_label": "原5%团队预算，须受剩余储备限制",
+          "note": "模型以2027-09-17首期、40个月10M/月；官方页cliff条目与正文措辞不完全一致，未取得执行合约逐笔释放表。储备优先销毁会削减最终可释放库存，模型不是实际市场出售。 40期合计400M是原分配模型，不是当前剩余可释放库存；不汇总进完整流通释放情景，实际还受后续储备销毁限制。",
+          "sources": [
+            {
+              "title": "现行官方分配及团队延期",
+              "url": "https://docs.asterdex.com/usdaster-token/tokenomics"
+            },
+            {
+              "title": "团队延期公告",
+              "url": "https://x.com/Aster_DEX/status/2094696765257859532"
+            }
+          ]
+        },
+        {
+          "id": "aster-public-mint",
+          "label": "当前BSC合约新增mint",
+          "mode": "zero",
+          "evidence": "contract",
+          "usable_in_float_scenario": false,
+          "effect_label": "当前公开ABI无mint入口",
+          "note": "仅构造时铸造8B；既有池奖励和迁移不是新增mint。其他链表示避免重复计算。",
+          "sources": [
+            {
+              "title": "exact-match合约源码/ABI",
+              "url": "https://sourcify.dev/server/v2/contract/56/0x000Ae314E2A2172a039B26378814C252734f556A?fields=sources,abi"
+            }
+          ]
+        },
+        {
+          "id": "aster-airdrop-migration-treasury",
+          "label": "空投 / APX迁移 / 金库其他释放",
+          "mode": "unknown",
+          "evidence": "unknown",
+          "usable_in_float_scenario": false,
+          "effect_label": "完整未来分发排期未披露",
+          "note": "剩余空投和治理金库可调整，未将原始分配或第三方终期机械年化。",
+          "sources": [
+            {
+              "title": "现行官方分配及团队延期",
+              "url": "https://docs.asterdex.com/usdaster-token/tokenomics"
+            },
+            {
+              "title": "团队延期公告",
+              "url": "https://x.com/Aster_DEX/status/2094696765257859532"
+            }
+          ]
+        }
+      ],
+      "gaps": [
+        "完整空投、APX迁移和金库排期未知。",
+        "团队预算剩余库存受储备销毁影响，不能把400M都当待解锁。",
+        "回购成交、储备销毁、奖励分发与自由流通不能简单相减。"
+      ],
+      "inventory": null
     }
   ],
   "archived_public_sources": [

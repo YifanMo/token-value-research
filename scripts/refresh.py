@@ -20,13 +20,14 @@ from urllib.parse import urlparse
 
 try:
     from scripts.web_assets import generate_web_assets
-    from scripts import bnb_data
+    from scripts import bnb_data, aster_data
 except ModuleNotFoundError as error:
     if error.name != "scripts":
         raise
     # Direct execution (python scripts/refresh.py) starts with scripts/ on sys.path.
     from web_assets import generate_web_assets
     import bnb_data
+    import aster_data
 
 ROOT = Path(__file__).resolve().parents[1]
 RAW = ROOT / "data" / "raw"
@@ -41,8 +42,11 @@ PROJECTS = {
     "CAKE": ("pancakeswap", "pancakeswap-token"),
     "BNB": (None, "binancecoin"),
     "AAVE": ("aave", "aave"),
+    "ASTER": ("aster", "aster-2"),
 }
 TYPES = {"fees": "dailyFees", "revenue": "dailyRevenue", "holders": "dailyHoldersRevenue"}
+# The provider does not publish ASTER's protocol revenue after rebates.
+UNSUPPORTED_FLOW_TYPES = {"ASTER": {"revenue"}}
 SUPPLEMENTAL_PRICE_KEY = "price-supplemental-llama"
 SUPPLEMENTAL_PRICE_START = dt.date(2020, 1, 1)
 SUPPLEMENTAL_PRICE_TOLERANCE_SECONDS = 3600
@@ -51,6 +55,8 @@ SUPPLEMENTAL_PRICE_MAX_POINTS = 500
 # Preserve the exact URLs of already archived historical requests when the
 # project list grows. New coins use separate batches under the same point cap.
 LEGACY_PRICE_COINS = ("hyperliquid", "pump-fun", "uniswap", "jupiter-exchange-solana", "raydium", "bitcoin", "solana")
+LEGACY_EXTRA_PRICE_COINS = ("pancakeswap-token", "binancecoin", "aave")
+COIN_PRICE_STARTS = {"aster-2": dt.date(2025, 9, 17)}
 PRICE_HISTORY_LIMIT_NOTE = "CoinGecko 免费历史接口限最近365天；更早日期仅使用已单独标明的 DeFiLlama 历史价格补充，缺日不插值。"
 
 
@@ -131,7 +137,7 @@ def request(item):
     key, url, *post = item
     path = RAW / (key + ".json")
     payload = post[0] if post else None
-    endpoints = list(dict.fromkeys([url, *bnb_data.rpc_endpoints(key)]))
+    endpoints = list(dict.fromkeys([url, *bnb_data.rpc_endpoints(key), *aster_data.endpoints(key)]))
     attempts = []
     try:
         body, used_url = None, None
@@ -159,6 +165,8 @@ def request(item):
                     raise ValueError("RPC batch contains failed results")
                 if bnb_data.rpc_endpoints(key) and not bnb_data.valid_rpc_response(key, data, payload):
                     raise ValueError("RPC响应缺少完整结果或链标识不符")
+                if aster_data.endpoints(key) and not aster_data.valid_response(key, data, payload):
+                    raise ValueError("ASTER响应缺少完整结果、请求账户/区间不符或链标识不符")
                 if not bnb_data.valid_history_response(key, data, load(path)):
                     raise ValueError("BNB历史响应不完整、交易尚未确认或缺少已有季度；保留上次成功记录")
                 if key.startswith("llama-") and not isinstance(data.get("totalDataChart"), list):
@@ -328,13 +336,15 @@ def supplemental_price_jobs(cutoff):
     """
     coins = list(dict.fromkeys([coin for _, coin in PROJECTS.values()] + ["bitcoin", "solana"]))
     legacy = [coin for coin in LEGACY_PRICE_COINS if coin in coins]
-    extra = [coin for coin in coins if coin not in legacy]
-    size = SUPPLEMENTAL_PRICE_MAX_POINTS // SUPPLEMENTAL_PRICE_CHUNK_DAYS
-    groups = ([legacy] if legacy else []) + [extra[i:i + size] for i in range(0, len(extra), size)]
+    prior_extra = [coin for coin in LEGACY_EXTRA_PRICE_COINS if coin in coins]
+    extra = [coin for coin in coins if coin not in legacy and coin not in prior_extra]
+    # Freeze both existing groups; a newly added coin must not invalidate the
+    # original eight assets' saved historical URLs and hashes.
+    groups = ([legacy] if legacy else []) + ([prior_extra] if prior_extra else []) + [[coin] for coin in extra]
     jobs = []
     for group in groups:
         suffix = "" if group == list(LEGACY_PRICE_COINS) else "-" + hashlib.sha256(",".join(group).encode()).hexdigest()[:12]
-        first = SUPPLEMENTAL_PRICE_START
+        first = min(COIN_PRICE_STARTS.get(coin, SUPPLEMENTAL_PRICE_START) for coin in group)
         while first <= cutoff:
             span = min(SUPPLEMENTAL_PRICE_CHUNK_DAYS, SUPPLEMENTAL_PRICE_MAX_POINTS // len(group), (cutoff - first).days + 1)
             start = int(dt.datetime.combine(first, dt.time(), UTC).timestamp())
@@ -547,6 +557,81 @@ def compile_bnb_sources(cutoff, prices, fetch_meta):
     return compiled
 
 
+def update_aster_sources(status, cutoff, offline=False):
+    """Pin supply and tagged historical burns; retain real dates on failure."""
+    registry = load(ROOT / "data" / "aster-burn-events.json", {})
+    def raw():
+        return {key: load(RAW / (key + ".json"), []) for key in aster_data.endpoints_keys()}
+    def fetch(job, cached=False):
+        if not job:
+            return
+        key, url, payload = job
+        path = RAW / (key + ".json")
+        meta = load(RAW / (key + ".meta.json"), {})
+        valid_cache = (path.exists() and meta.get("url") in aster_data.endpoints(key)
+                       and meta.get("request") == payload and meta.get("sha256") == hashlib.sha256(path.read_bytes()).hexdigest()
+                       and aster_data.valid_response(key, load(path), payload))
+        if offline or cached and valid_cache:
+            status[key] = {**meta, "status": "offline-cache" if offline else "cached"}
+        else:
+            _, status[key] = request(job)
+    fetch(aster_data.block_job())
+    preferred = status.get(aster_data.BLOCK, {}).get("url")
+    if preferred not in aster_data.RPCS:
+        preferred = aster_data.RPCS[0]
+    fetch(aster_data.supply_job(raw(), preferred))
+    fetch(aster_data.transaction_job(registry), cached=True)
+    fetch(aster_data.blocks_job(raw()), cached=True)
+    if not offline:
+        update_aster_fill_audit(status, cutoff)
+
+
+def update_aster_fill_audit(status, cutoff):
+    """Audit one complete UTC day, splitting the public index's 1000-fill cap.
+
+    Non-overlapping inclusive millisecond intervals avoid both omissions and
+    an unsafe dedup of legitimately identical fills. This is an index audit,
+    not an independent chain receipt or a replacement for the historic series.
+    """
+    start = int(dt.datetime.combine(cutoff, dt.time(), UTC).timestamp()) * 1000
+    end = start + 86400000 - 1
+    leaves, all_sources, failure = [], [], []
+    def read(a, b, depth=0):
+        job = aster_data.fills_job(a, b)
+        key, meta = request(job)
+        status[key] = meta
+        all_sources.append({"source_key": key, **meta, **archive_response(key, meta)})
+        body = load(RAW / (key + ".json"), {})
+        if meta.get("refresh_error") or not aster_data.valid_response(key, body, job[2]):
+            failure.append(key)
+            return
+        if len(body["result"]["fills"]) >= 1000:
+            if a >= b or depth >= 20:
+                failure.append(key + ": saturated minimum slice")
+                return
+            middle = (a+b)//2
+            read(a, middle, depth+1); read(middle+1, b, depth+1)
+        else:
+            leaves.append(body)
+    read(start, end)
+    totals = [aster_data.fill_totals(body) for body in leaves]
+    cash = sum((value[0] for value in totals), Decimal(0))
+    quantity = sum((value[1] for value in totals), Decimal(0))
+    document = {"date": cutoff.isoformat(), "complete": not failure,
+                "spent_usdt": str(cash) if not failure else None,
+                "bought_aster": str(quantity) if not failure else None,
+                "buy_fill_count": sum(value[2] for value in totals), "sources": all_sources,
+                "failures": failure, "evidence": "official_public_trade_index",
+                "note": "仅计BUY ASTERUSDT的qty×price成交名义USDT；无佣金和交易哈希，不是独立receipt证明。"}
+    provider = series(load(RAW / "llama-aster-holders.json", {}), cutoff).get(cutoff.isoformat())
+    document["provider_holder_usd"] = provider
+    document["difference_from_provider"] = float(cash-Decimal(str(provider))) if not failure and provider is not None else None
+    document["reconciliation"] = ("difference_observed" if not failure and provider is not None and abs(cash-Decimal(str(provider)))>1
+                                   else "within_rounding" if not failure and provider is not None else "not_available")
+    document["reconciliation_note"] = "保留两个来源的各自抓取时点及金额差异；不以官方USDT成交审核覆盖上游美元序列，也不假设已经逐笔对平。"
+    dump(ROOT / "data" / "aster-buyback-audit.json", document)
+
+
 def compile_snapshot(as_of, fetch_meta, now=None):
     cutoff = completed_day_cutoff(as_of, now)
     profiles = load(ROOT / "data" / "profiles.json", [])
@@ -607,7 +692,18 @@ def compile_snapshot(as_of, fetch_meta, now=None):
                 "slot": mint["result"]["context"]["slot"], "source":"https://api.mainnet-beta.solana.com",
                 **fetch_meta.get(mint_key, {}),
                 "note":"RPC mint供应；时点独立于行情，不替换估值分母。只核mint/freeze权限，未归因每次burn。"}
-        flow_responses = {kind: load(RAW / f"llama-{slug}-{kind}.json", {}) for kind in TYPES}
+        aster = None
+        if ticker == "ASTER":
+            raw_aster = {key: load(RAW / (key + ".json"), []) for key in aster_data.endpoints_keys()}
+            meta_aster = {key: {**load(RAW / (key + ".meta.json"), {}), **fetch_meta.get(key, {}),
+                                **archive_response(key, fetch_meta.get(key, {}))} for key in raw_aster}
+            aster = aster_data.compile_sources(raw_aster, meta_aster, load(ROOT / "data" / "aster-burn-events.json", {}), cutoff.isoformat())
+            project["passive_burns"] = aster["passive_burns"]
+            if aster["onchain_supply"]:
+                project["onchain_supply"] = aster["onchain_supply"]
+            project["buyback_audit"] = load(ROOT / "data" / "aster-buyback-audit.json", None)
+        flow_responses = {kind: ({} if kind in UNSUPPORTED_FLOW_TYPES.get(ticker, set())
+                                else load(RAW / f"llama-{slug}-{kind}.json", {})) for kind in TYPES}
         raw_charts = {kind: series(raw, cutoff) for kind, raw in flow_responses.items()}
         charts = {kind: dict(values) for kind, values in raw_charts.items()}
         flow_rules = {**({"fees": profile["fee_normalization"]} if profile.get("fee_normalization") else {}),
@@ -625,12 +721,15 @@ def compile_snapshot(as_of, fetch_meta, now=None):
             project["burns"] = {key: value for key, value in bnb.items() if key not in ["charts", "data_sources"]}
         # All projects use the SAME completed UTC day. Late sources make a window unknown,
         # rather than moving only that project backward and comparing different periods.
-        common = set.intersection(*(set(x) for x in charts.values()))
+        active_kinds = [kind for kind in TYPES if kind not in UNSUPPORTED_FLOW_TYPES.get(ticker, set())]
+        common = set.intersection(*(set(charts[kind]) for kind in active_kinds))
         latest = dt.date.fromisoformat(max(common)) if common else None
         end = cutoff
         project["flow_end"] = end.isoformat()
         project["latest_common_flow_observation"] = latest.isoformat() if latest else None
         project["flow_lag_days"] = (cutoff - latest).days if latest else 999
+        if ticker in UNSUPPORTED_FLOW_TYPES:
+            project["flow_lag_basis"] = active_kinds
         project["windows"] = {}
         for days in [7, 30, 90, 365]:
             project["windows"][str(days)] = {
@@ -734,6 +833,11 @@ def compile_snapshot(as_of, fetch_meta, now=None):
                                     **archive_response(f"llama-{slug}-{kind}", fetch_meta.get(f"llama-{slug}-{kind}", {})),
                                     "latest_observation": max(charts[kind]) if charts[kind] else None}
                                    for kind, dtype in TYPES.items()] if slug else []
+        if ticker == "ASTER":
+            for source in project["data_sources"]:
+                if source["kind"] == "revenue":
+                    source.update(status="unsupported", note="数据源未发布返佣拆分后的独立协议收入；手续费不替代收入。")
+            project["data_sources"].extend(aster["data_sources"])
         if ticker == "BNB":
             project["data_sources"] = bnb["data_sources"]
             for source in project["data_sources"]:
@@ -781,10 +885,10 @@ def main():
     jobs = []
     ids = ",".join(coin for _, coin in PROJECTS.values())
     jobs.append(("coingecko-markets", f"https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids={ids}"))
-    for slug, coin in PROJECTS.values():
+    for ticker, (slug, coin) in PROJECTS.items():
         if slug:
             jobs.extend((f"llama-{slug}-{kind}", f"https://api.llama.fi/summary/fees/{slug}?dataType={dtype}")
-                        for kind, dtype in TYPES.items())
+                        for kind, dtype in TYPES.items() if kind not in UNSUPPORTED_FLOW_TYPES.get(ticker, set()))
         jobs.append((f"price-{coin}", f"https://api.coingecko.com/api/v3/coins/{coin}/market_chart?vs_currency=usd&days=365&interval=daily"))
     for coin in ["bitcoin", "solana"]:
         jobs.append((f"price-{coin}", f"https://api.coingecko.com/api/v3/coins/{coin}/market_chart?vs_currency=usd&days=365&interval=daily"))
@@ -805,6 +909,8 @@ def main():
                                    if job[0].startswith(SUPPLEMENTAL_PRICE_KEY) else request(job), jobs))
     try:
         update_bnb_proofs(status, completed_day_cutoff(as_of, now=run_started_at), offline=args.offline)
+        if "ASTER" in {profile["ticker"] for profile in load(ROOT / "data" / "profiles.json", [])}:
+            update_aster_sources(status, completed_day_cutoff(as_of, now=run_started_at), offline=args.offline)
         update_supplemental_sources(distribution_manifest, status, offline=args.offline)
         if not args.offline:
             dump(ROOT / "data" / "fetch-status.json", status)

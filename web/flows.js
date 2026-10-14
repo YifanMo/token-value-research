@@ -1,13 +1,44 @@
 import {calculate, known} from './core.js';
 import {isReserveBurn} from './models.js';
 
-const MODES = new Set(['allocation', 'burn_valuation', 'token_redemption_valuation', 'reserve_and_gas_burn']);
+const MODES = new Set(['allocation', 'burn_valuation', 'token_redemption_valuation', 'reserve_and_gas_burn', 'buyback_staking_reserve_burn']);
 const joinNotes = (...notes) => notes.filter(note => typeof note === 'string' && note.trim()).join(' ');
 const completeAmount = series => series?.complete === true && known(series.usd) ? series.usd : null;
 const datesAgree = (a, b) => !a || !b ||
   (!a.start || !b.start || a.start === b.start) && (!a.end || !b.end || a.end === b.end);
 const sameWindow = (a, b) => typeof a?.start === 'string' && typeof a?.end === 'string' &&
   a.start === b?.start && a.end === b?.end;
+const validDate = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
+  && Number.isFinite(Date.parse(value+'T00:00:00Z')) && new Date(value+'T00:00:00Z').toISOString().slice(0,10)===value;
+
+// These executed reserve transfers are an additional supply observation, not
+// extra buyback spending. An incomplete list can establish a subtotal only.
+export function reserveBurnSubset(project, start, end) {
+  const ledger=project.passive_burns || {}, cutoff=ledger.cutoff_utc || project.flow_end;
+  const inRange=record=>validDate(start) && validDate(end) && record.date>=start && record.date<=end
+    && (!validDate(cutoff) || record.date<=cutoff);
+  const groups=new Map();
+  for (const record of Array.isArray(ledger.records) ? ledger.records : []) {
+    if (record?.verified!==true || ['projected','after_cutoff','estimated'].includes(record.status)
+      || !validDate(record.date) || !known(record.tokens) || record.tokens<=0) continue;
+    const hash=record.transaction_hash || record.tx_url || record.transaction_url;
+    if (typeof hash!=='string' || !hash) continue;
+    const matched=hash.match(/(?:^|\/tx\/)(0x[0-9a-f]{64})(?:$|[?#])/i)?.[1];
+    const key=(matched || hash).toLowerCase()+'|'+String(record.log_index ?? 'transaction');
+    if (!groups.has(key)) groups.set(key,[]);
+    groups.get(key).push(record);
+  }
+  const conflicts=[], records=[];
+  for (const [key,observations] of groups) {
+    if (!observations.some(inRange)) continue;
+    if (observations.some(record=>record.date!==observations[0].date || record.tokens!==observations[0].tokens)) conflicts.push(key);
+    else records.push(observations[0]);
+  }
+  records.sort((a,b)=>a.date.localeCompare(b.date));
+  const total=records.length ? records.reduce((sum,record)=>sum+record.tokens,0) : null;
+  return {start,end,records,count:records.length,tokens:known(total)?total:null,complete:false,conflicts,
+    note:'仅计所选期间已核执行的储备销毁记录；没有完整台账时，不把无记录解释为零，也不与市场回购支出再相加。'};
+}
 
 // This is a model of reported statistics and policy paths, not a cash ledger.
 // Valuing removed/redeemed tokens never establishes the cash spent to buy them.
@@ -45,6 +76,41 @@ export function buildFlow(project, days = 30) {
         {id:'funding',label:'Auto-Burn季度销毁规则',usd:null,evidence:'policy',note:config.funding_note || '根据已公布规则决定季度销毁数量，不能推定为利润支付的市场回购现金。'},
         {id:'outcome',label:'已核季度储备销毁',usd:null,evidence:'policy',note:config.outcome_note || '所选期间的已核季度记录在下方单列；未核完整发行、销毁及流通台账。'},
       ],edges:[{from:'fees',to:'revenue',dashed:true},{from:'fees',to:'other',dashed:true},{from:'funding',to:'outcome',dashed:true}]};
+  }
+  if (mode==='buyback_staking_reserve_burn') {
+    const start=w.fees?.start || w.holders?.start || project.custom_range?.start || null;
+    const end=w.fees?.end || w.holders?.end || project.custom_range?.end || null;
+    const fees=completeAmount(w.fees), revenue=config.revenue_is_income===true ? completeAmount(w.revenue) : null;
+    const cash=calculated.holderScope.eligible ? completeAmount(w.holders) : null;
+    const burn=reserveBurnSubset(project,start,end);
+    const sources=Array.isArray(project.data_sources) ? project.data_sources : [];
+    const burnSources=[...sources,...(Array.isArray(project.passive_burns?.sources)?project.passive_burns.sources:[])];
+    const warnings=[...(config.cautions || []), '市场买回支出与veASTER质押分配是不同环节；后者须额外参与，不计原币持有人的直接到账收益。', burn.note];
+    if (!known(cash)) warnings.push('市场回购支出缺少完整同窗统计，金额未知。');
+    if (!calculated.holderScope.eligible) warnings.push(calculated.holderScope.note);
+    if (!known(revenue)) warnings.push('独立协议收入尚未取得，不能用手续费或回购支出代替收入、净利润或P/S分母。');
+    if (!sameWindow(w.fees,w.holders)) warnings.push('手续费与回购统计期间不一致，不能计算同窗资金比例或核对政策执行。');
+    if (config.funding_effective_from && start && start<config.funding_effective_from)
+      warnings.push(end>=config.funding_effective_from ? `窗口跨越${config.funding_effective_from}机制调整，99%与veASTER去向只说明现行政策，不能套用到整段历史。`
+        : '所选历史期间早于现行机制，图中99%与veASTER去向只说明现行政策，历史执行须单列核对。');
+    if (burn.conflicts.length) warnings.push('同一储备销毁事件存在不同金额或日期，冲突记录没有计入已核部分。');
+    return {ticker:project.ticker,start,end,days,mode,holderScope:calculated.holderScope,holderUsd:cash,
+      marketBuybackCashUsd:cash,reserveBurn:burn,unallocatedUsd:null,unallocatedRecord:null,warnings,
+      nodes:[
+        {id:'fees',label:config.fees_label || '用户交易手续费',usd:known(fees)&&fees>=0?fees:null,evidence:known(fees)?'api':'unknown',note:config.origins || '',composition:w.fees?.composition},
+        {id:'revenue',label:config.revenue_label || '协议所得收入',usd:known(revenue)&&revenue>=0?revenue:null,evidence:known(revenue)?'api':'unknown',
+          note:'独立协议收入与经营成本未完整取得；手续费不是净利润，不能由回购比例反推该金额。'},
+        {id:'funding',label:config.funding_label || '市场回购支出',usd:known(cash)&&cash>=0?cash:null,evidence:known(cash)?'api':'unknown',
+          note:joinNotes(config.funding_note,'回购金额独立统计，不再加上质押奖励或储备销毁估值。'),
+          ...(calculated.holderScope.eligible ? {composition:w.holders?.composition} : {})},
+        {id:'outcome',label:config.outcome_label || '买回代币 → veASTER质押者',usd:null,tokens:null,amountLabel:'质押分配 · 枚数待核',evidence:'policy',
+          note:joinNotes(config.outcome_note,'直接奖励需要质押／锁仓参与；市场买回对原代币的间接作用与奖励到账分别研究。')},
+        {id:'other',label:config.reserve_burn_label || '储备等量销毁',usd:null,tokens:burn.tokens,
+          amountLabel:known(burn.tokens)?null:'销毁枚数待核',partial:true,evidence:burn.count?'verified_subset':'unknown',
+          note:joinNotes(config.reserve_burn_note,burn.note),records:burn.records,
+          sources:burnSources.filter(source=>burn.records.some(record=>(record.proof_source_keys || []).includes(source.source_key)))},
+      ],edges:[{from:'fees',to:'revenue',dashed:!known(revenue)||!sameWindow(w.fees,w.revenue)},
+        {from:'fees',to:'funding',dashed:true},{from:'funding',to:'outcome',dashed:true},{from:'funding',to:'other',dashed:true}]};
   }
   const warnings = Array.isArray(config.cautions) ? config.cautions.filter(Boolean).map(String) : [];
   const warn = message => { if (!warnings.includes(message)) warnings.push(message); };

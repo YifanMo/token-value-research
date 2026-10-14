@@ -1095,5 +1095,163 @@
       "event_date": "2026-04-19"
     },
     "research_reviewed_on": "2026-10-03"
+  },
+  {
+    "ticker": "ASTER",
+    "name": "Aster",
+    "sector": "永续 / 现货",
+    "initial_supply": 8000000000,
+    "capture": {
+      "income_linked": true,
+      "permanent_burn_proxy": false,
+      "holder_requires_action": false,
+      "label": "市场回购 + 储备销毁",
+      "label_short": "回购 + 储备销毁",
+      "kind": "treasury",
+      "stat_label": "市场回购成交额（USDT）",
+      "basis": "买回钱包BUY ASTERUSDT的数量×成交价，USDT名义本金，不含未披露佣金",
+      "policy": "2026-06-17起99%日平台费自动TWAP买回ASTER，买回币发给veASTER；另优先从团队储备等量销毁，双周执行，经济供应目标3B。",
+      "denominator": "平台手续费政策范围；当前费用API仅覆盖永续统计，独立返佣后协议收入未知",
+      "stat_note": "2026-06-18起API实际观察为Aster链买回钱包成交索引的BUY本金；并非99%预算或质押奖励估值。USDT名义金额按上游美元口径记账，佣金和成交对应链上哈希未披露。",
+      "passive_scope_from": "2026-06-18",
+      "passive_scope_boundary_note": "该窗口跨越市场回购现金统计边界，不能与旧钱包收币估值混为同一种金额。",
+      "passive_scope_note": "6月17日API仍标旧BSC估值，6月18日起才观察到Aster成交现金。市场买回形成间接买压；veASTER奖励归参与者，储备销毁另列，不重复加回成交额。",
+      "annualization_note": "按市场买回成交速度年化；储备销毁数量和质押奖励不加到现金分子，跨6月18日统计边界保持未知。",
+      "direct_distributions_require_staking": true
+    },
+    "business": "永续和现货交易费、部分特殊模式费用及Spot上币费。当前费用源仅显示Aster Perps，含APX前身历史；现货费用覆盖不完整。普通永续funding由多空互付，不是平台手续费。",
+    "sustainability": "真实交易付费支持回购，依赖交易量、波动率、杠杆需求和市场份额；补贴与激励可能吸引短期量。应观察回购成交、佣金返还和奖励释放能否随低活跃市场维持。",
+    "allocations": [
+      {
+        "label": "空投 / 社区奖励",
+        "pct": 53.5
+      },
+      {
+        "label": "生态 / 社区（含APX迁移）",
+        "pct": 30
+      },
+      {
+        "label": "金库",
+        "pct": 7
+      },
+      {
+        "label": "团队 / 顾问",
+        "pct": 5
+      },
+      {
+        "label": "流动性 / 上市",
+        "pct": 4.5
+      }
+    ],
+    "allocation_note": "原始8B分配。团队5%不是当前团队库存；官方表无独立投资人类别，其权益和余额未知，不能记为0。APX迁移包含在生态30%。",
+    "supply_note": "BSC合约构造时铸造8B，无公开mint入口；销毁是转dead，因此totalSupply仍8B。团队cliff延至2027-09-17，40个月每月10M为现行归属计划；储备销毁优先削减团队库存。生态旧线性解锁改为每周450K质押池释放，另有可调整空投、APX迁移和金库使用。",
+    "supply_ledger": {
+      "complete": false,
+      "next365_unlock_tokens": null,
+      "next365_reserve_rewards_tokens": null,
+      "next365_new_mint_tokens": 0,
+      "note": "当前合约无公开增发入口，奖励来自既有池；自由流通释放和完整储备销毁日台账未齐。"
+    },
+    "scenario_release_tokens": null,
+    "scenario_note": "团队月度计划、生态奖励速度和未披露空投/金库分别展示，不把回购金额直接扣成净供应变化。",
+    "zero_before": {},
+    "events": [
+      {
+        "date": "2025-09-17",
+        "title": "ASTER TGE / 8B原始分配",
+        "status": "官方分配",
+        "source": "https://docs.asterdex.com/usdaster-token/tge",
+        "note": "空投704M及流动性360M计划TGE解锁；不是全量已进入市场证明。"
+      },
+      {
+        "date": "2025-10-10",
+        "title": "官方披露首批100M回购完成",
+        "status": "完成披露",
+        "source": "https://x.com/Aster_DEX/status/1976740728434053197",
+        "note": "该日期为披露日，不替代首次实际买单日期；美元成交成本未核。"
+      },
+      {
+        "date": "2025-10-31",
+        "title": "历史买回量半销毁 / 半锁定空投",
+        "status": "旧政策",
+        "source": "https://x.com/Aster_DEX/status/1984195414879576129",
+        "note": "不同于2026-06-17以后买回全发veASTER并另烧储备的政策。"
+      },
+      {
+        "date": "2026-03-30",
+        "title": "生态释放改为每周450K质押奖励",
+        "status": "官方说明",
+        "source": "https://x.com/Aster_DEX/status/2038602264437489700",
+        "note": "旧月度线性仅执行2025-10至2026-01；450K是旧储备分发速度，不是新增铸币。"
+      },
+      {
+        "date": "2026-06-17",
+        "title": "99%费用TWAP买回 + 等量储备销毁",
+        "status": "新机制",
+        "source": "https://x.com/Aster_DEX/status/2067217075089867086",
+        "note": "12:00UTC开始；买回币归veASTER，储备双周销毁。API纯现金观察边界为6月18日。"
+      },
+      {
+        "date": "2026-09-01",
+        "title": "团队锁定期延期一年",
+        "status": "官方公告",
+        "source": "https://x.com/Aster_DEX/status/2094696765257859532",
+        "note": "原2026-09-17延至2027-09-17；延期不是当天实际销毁。"
+      }
+    ],
+    "sources": [
+      {
+        "title": "官方现行分配、回购与储备销毁",
+        "url": "https://docs.asterdex.com/usdaster-token/tokenomics"
+      },
+      {
+        "title": "官方质押排放参数",
+        "url": "https://docs.asterdex.com/aster-chain/staking"
+      },
+      {
+        "title": "市场买回成交适配器（固定版本）",
+        "url": "https://github.com/DefiLlama/dimension-adapters/blob/e40c2addfa276cc12ef7d2752f17142ead734a48/fees/aster-spot/index.ts"
+      },
+      {
+        "title": "永续费用适配器（收入未发布）",
+        "url": "https://github.com/DefiLlama/dimension-adapters/blob/d40b4ef1fe482eb6f52b18a38e42360967670649/fees/apollox/index.ts"
+      },
+      {
+        "title": "本次政策来源与抓取记录",
+        "url": "../research/aster-evidence.json"
+      },
+      {
+        "title": "本次官方成交审核 JSON（含金额差异）",
+        "url": "../data/aster-buyback-audit.json"
+      }
+    ],
+    "flow": {
+      "revenue_is_income": true,
+      "mode": "buyback_staking_reserve_burn",
+      "fees_label": "永续手续费（已覆盖部分）",
+      "revenue_label": "协议所得收入（未取得）",
+      "funding_label": "市场回购成交额",
+      "outcome_label": "买回币 → veASTER奖励",
+      "other_label": "储备 → 永久移除（已核部分）",
+      "origins": "当前API覆盖永续费用；现货、上币及部分产品费用未完整纳入。",
+      "funding_rule": "现行政策：99%日平台费TWAP买回。这里金额来自实际BUY成交，展示的永续费用范围不能替代完整平台分母。",
+      "funding_note": "买回钱包成交名义USDT支出；不是用户质押到账收益，也未逐笔重建资金来源和佣金。",
+      "outcome_note": "买回的ASTER用于veASTER参与者奖励。另按买回数量从锁定储备等量销毁，二者分开记录。",
+      "composition_axis": "products",
+      "cautions": [
+        "实际回购成交与储备转dead不能当成两份现金收入。",
+        "储备销毁削减未来潜在稀释，不再从本已不含该储备的流通量扣一次。"
+      ],
+      "source_note_url": "../research/aster-evidence.json"
+    },
+    "analysis": {
+      "headline": "ASTER有真实市场回购，但长期价值还取决于储备销毁能否覆盖奖励和其他释放。",
+      "business": "当前能核查永续手续费与市场买回成交；协议收入未拆返佣，现货费覆盖不齐，收入强烈依赖交易活跃度、费率与份额。",
+      "allocation": "原始8B中空投53.5%、生态30%、金库7%、团队5%、流动性4.5%；投资人未单列，当前余额不能由初始比例替代",
+      "future": "生态每周450K旧储备奖励为延续情景，团队cliff延至2027-09-17；空投、APX迁移、金库和实际奖励存在未披露变化，完整未来流通未知",
+      "supplyEffect": "市场买回形成需求，锁定储备销毁减少未来可释放库存；奖励分发与销毁分开统计。只有部分已核burn样本，完整净供应变化仍待核",
+      "event_date": "2026-06-17"
+    },
+    "research_reviewed_on": "2026-10-14"
   }
 ]

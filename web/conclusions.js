@@ -2,6 +2,7 @@ import {calculate, known} from './core.js';
 import {componentAmount, componentWindowSummary} from './supply.js';
 import {isReserveBurn, statisticLabel} from './models.js';
 import {burnStats, bnbChainWindow, bnbAnnualBurnStats} from './burns.js';
+import {reserveBurnSubset} from './flows.js';
 
 // These are reviewed interpretations of the research, not fetched facts.
 // Amounts, ratios, dated schedules and event observations come from the snapshot.
@@ -67,6 +68,10 @@ const usd = value => known(value) ? `${quantity(value)}美元` : '未知';
 const change = value => known(value) ? `${value > 0 ? '+' : ''}${pct(value)}` : '未知';
 
 function captureSentence(project, metrics, asOf) {
+  if (project.flow?.mode==='buyback_staking_reserve_burn') {
+    const ratio=known(metrics.feeCapture) ? `本窗市场回购支出÷手续费为${pct(metrics.feeCapture)}` : '本窗市场回购支出与手续费尚缺完整可比金额';
+    return `现行政策为99%手续费用于市场回购，买回代币分配给veASTER参与者，并从储备等量销毁；${ratio}。独立协议收入尚未取得，回购占协议收入的比例未知；质押奖励须额外参与，不能称为原币持有人的直接到账收益。`;
+  }
   if (project.ticker === 'UNI') {
     return '独立协议收入尚未取得，进入代币的真实收入比例未知；API的收入与代币回报实际是同一费用兑换估值，不能据此称100%收入进入代币。';
   }
@@ -111,6 +116,14 @@ function futureSentence(project, asOf) {
 }
 
 function yieldSentence(project, metrics, days) {
+  if (project.flow?.mode==='buyback_staking_reserve_burn') {
+    const window=metrics.coverage || {}, burn=reserveBurnSubset(project,window.holders?.start || window.fees?.start,window.holders?.end || window.fees?.end);
+    const burnNote=burn.count ? `同期另有已核储备销毁${quantity(burn.tokens)}枚（部分记录），未与回购支出再相加` : '同期实际储备销毁量仍未知，没有由回购金额反推销毁枚数';
+    const cash=known(metrics.holderAnnual)
+      ? `所选${days}天市场回购支出折年，按流通市值为${pct(metrics.grossYieldMc)}、按FDV为${pct(metrics.grossYieldFdv)}；这是历史买回速度，不是持币人的到手收益或下一年保证`
+      : `所选${days}天缺完整同一口径的市场回购支出，流通市值与FDV两种年化收益率均未知；旧阶段的代币估值没有套作当前现金支出`;
+    return `${cash}。${burnNote}，完整供应与实际释放尚未对账，不能据此判定净通缩。`;
+  }
   const names = {HYPE: 'AF分配及销毁统计', PUMP: '销毁估值', UNI: '费用兑换UNI估值', JUP: '政策回购额度', RAY: '政策回购额度'};
   const name = names[project.ticker] || project.capture?.stat_label || '回购／销毁统计';
   if (!known(metrics.holderAnnual)) {

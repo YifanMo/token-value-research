@@ -1,6 +1,6 @@
 {
   "url": "https://api.coingecko.com/api/v3/coins/bitcoin/market_chart?vs_currency=usd&days=365&interval=daily",
-  "retrieved_at": "2026-10-03T08:32:33.036791+00:00",
-  "sha256": "948a3bfabaa0689fc0f4084900cde2162a46e0573e3555f51851523d1e60cb75",
+  "retrieved_at": "2026-10-13T21:08:15.887507+00:00",
+  "sha256": "70c860cd141c43d6050a98506b7ec5d4df5ad837fe2944535995705437d33e6f",
   "status": "fresh"
 }

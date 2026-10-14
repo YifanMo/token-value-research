@@ -1,0 +1,50 @@
+{
+  "url": "https://bsc-dataseed.bnbchain.org",
+  "retrieved_at": "2026-10-13T21:08:32.314981+00:00",
+  "sha256": "538d4c5a40c973e885f825f9644e4a5f4cf150f3ceec60fabc97342f00131840",
+  "status": "fresh",
+  "request": [
+    {
+      "jsonrpc": "2.0",
+      "id": "chain-id",
+      "method": "eth_chainId",
+      "params": []
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": "block-0x051f192d33b054e15523cab0362df96076858dd072598ac77695157eb7e85c9c",
+      "method": "eth_getBlockByHash",
+      "params": [
+        "0x051f192d33b054e15523cab0362df96076858dd072598ac77695157eb7e85c9c",
+        false
+      ]
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": "block-0x08e23634e75df5436adfcbb538ce8d5a8884b07096a5a01e9051c74e11affe55",
+      "method": "eth_getBlockByHash",
+      "params": [
+        "0x08e23634e75df5436adfcbb538ce8d5a8884b07096a5a01e9051c74e11affe55",
+        false
+      ]
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": "block-0xb0fd44973a2a4bc2dea1aa3e587bfed5fad6069726ccbc7cc4adb81fa2d76826",
+      "method": "eth_getBlockByHash",
+      "params": [
+        "0xb0fd44973a2a4bc2dea1aa3e587bfed5fad6069726ccbc7cc4adb81fa2d76826",
+        false
+      ]
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": "block-0xc08cdfd777da1228b5d7810a3614c51ab9d06b750d8023087d201850b1cc9b09",
+      "method": "eth_getBlockByHash",
+      "params": [
+        "0xc08cdfd777da1228b5d7810a3614c51ab9d06b750d8023087d201850b1cc9b09",
+        false
+      ]
+    }
+  ]
+}
