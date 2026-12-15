@@ -17,3 +17,9 @@ node_modules/
 data/snapshots/
 research/daily-update-log.md
 *.log
+
+# Local generated data and backtest exports
+/research/buyback_*/*.zip
+/research/buyback_*/**/*.csv.gz
+/research/buyback_expansion/market/snapshots/*.zip
+/research/buyback_expansion/market/audit_cache/
