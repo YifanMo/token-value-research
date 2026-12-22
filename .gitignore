@@ -23,3 +23,7 @@ research/daily-update-log.md
 /research/buyback_*/**/*.csv.gz
 /research/buyback_expansion/market/snapshots/*.zip
 /research/buyback_expansion/market/audit_cache/
+
+# Local chain research, not source code
+/data/channel-history/
+/data/confirmed-*.json

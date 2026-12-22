@@ -6,23 +6,36 @@
   <meta name="description" content="协议收入、回购去向、供应稀释与政策变更的本地研究框架。">
   <title>协议收入与代币价值 · 研究框架</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23101b2c'/%3E%3Cpath d='M6 23h20M8 18v-5m8 5V7m8 11v-9' stroke='%23edc66d' stroke-width='3'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="./styles.css?v=32">
+  <link rel="stylesheet" href="./styles.css?v=33">
+  <link rel="stylesheet" href="./amm.css">
+  <link rel="stylesheet" href="./confirmed.css?v=5">
 </head>
 <body>
   <main>
     <header class="masthead">
       <div><h1>代币价值研究</h1><p id="snapshot-date">读取本地快照…</p></div>
-      <nav aria-label="研究文档"><button id="metric-help">指标说明</button><a href="../research/report.md">研究报告</a></nav>
+      <nav aria-label="指标说明"><button id="metric-help">指标说明</button></nav>
     </header>
+    <div class="workspace-tabs" role="tablist" aria-label="研究方向">
+      <button role="tab" id="fund-tab" aria-controls="fund-panel" aria-selected="true">价值币基本面分析</button>
+      <button role="tab" id="chain-tab" aria-controls="chain-panel" aria-selected="false" tabindex="-1">链上回购研究</button>
+    </div>
+    <div id="fund-panel" role="tabpanel" aria-labelledby="fund-tab">
     <div id="errors" role="status"></div>
     <section id="research-controls" aria-label="全页观察窗口" class="controls">
-      <div class="control-main"><div class="period" role="group" aria-label="观察窗口"><span>观察窗口</span><button data-days="7">7天</button><button data-days="30" aria-pressed="true">30天</button><button data-days="90">90天</button><button id="more-history-toggle" aria-expanded="false" aria-controls="extended-periods">更多时间段</button><span id="extended-periods" hidden><button data-days="365">1年</button><button data-days="1095">3年</button><button data-days="1825">5年</button></span><button id="custom-range-toggle" aria-expanded="false" aria-controls="custom-range-form">自定义</button></div></div>
+      <div class="control-main"><div class="period" role="group" aria-label="观察窗口"><span>观察期</span><button data-days="7">7天</button><button data-days="30" aria-pressed="true">30天</button><button data-days="90">90天</button><button id="more-history-toggle" aria-expanded="false" aria-controls="extended-periods">更多</button><span id="extended-periods" hidden><button data-days="365">1年</button><button data-days="1095">3年</button><button data-days="1825">5年</button></span><button id="custom-range-toggle" aria-expanded="false" aria-controls="custom-range-form">自定义</button></div></div>
       <form id="custom-range-form" hidden><label>起始日期 <input id="range-start" name="start" type="date" required></label><label>结束日期 <input id="range-end" name="end" type="date" required></label><button type="submit">应用</button><button id="custom-range-cancel" type="button">收起</button></form>
       <p id="range-error" role="status"></p>
       <p id="range-context" class="range-context"></p>
     </section>
     <section class="comparison" aria-labelledby="compare-heading">
-      <div class="section-title"><h2 id="compare-heading">协议收入、代币回购与估值对比 <span id="token-count"></span></h2><button id="reset-sort" hidden>默认顺序</button></div>
+      <div class="section-title">
+        <h2 id="compare-heading">收入、回购与估值 <span id="token-count"></span></h2>
+        <div id="token-controls">
+          <button id="reset-sort" hidden>恢复市值降序</button>
+          <label><span class="sr-only">选择代币查看基本面</span><select id="token-selector" disabled><option value="">查看代币详情…</option></select></label>
+        </div>
+      </div>
       <p id="sort-status" class="sr-only" role="status">点击表头排序；缺失或不适用置后。</p>
       <div class="table-wrap" id="comparison-scroll"><table><thead><tr>
         <th><button class="sort-header" data-sort="ticker" data-sort-label="代币名称" aria-label="按代币名称排序">代币 <span class="sort-direction" aria-hidden="true">↕</span></button></th>
@@ -35,19 +48,53 @@
         <th class="overview-supply">未来365天释放</th>
         <th>来源</th>
       </tr></thead><tbody id="comparison-body"></tbody></table></div>
-      <div class="table-caption"><span>USD · 点击数值查看详情</span><span>— 缺数据 / 不适用</span></div>
+      <div class="table-caption"><span>USD · 点击代币查看收入流向，点击数值查看计算依据</span><span>— 未核实或不适用 · 缺市值排末尾</span></div>
     </section>
-    <section id="token-controls" aria-label="选择详情代币" class="controls token-controls">
-      <h2>代币详情</h2><label for="token-selector"><span class="sr-only">查看代币</span><select id="token-selector" disabled><option value="">选择代币…</option></select></label><button id="close-detail" hidden>收起详情</button>
-    </section>
-    <section id="detail" aria-live="polite" hidden></section>
+    <section id="detail" aria-label="代币详情" hidden></section>
     <details class="supply-comparison"><summary>全部代币 · 供应对比</summary><section id="supply-overview" aria-labelledby="supply-heading"></section></details>
+    </div>
+    <div id="chain-panel" role="tabpanel" aria-labelledby="chain-tab" hidden>
+      <p id="chain-error" role="status">正在读取链上回购记录…</p>
+      <div id="chain-ready" hidden>
+        <div class="section-title chain-head">
+          <h2>回购渠道 <span id="chain-count"></span></h2>
+          <label>排序 <select id="chain-sort"><option value="cap">流通市值 ↓</option><option value="buys">观察笔数 ↓</option><option value="days">活跃天数 ↓</option><option value="symbol">代币 A–Z</option></select></label>
+        </div>
+        <div id="channel-filters" role="group" aria-label="回购分类"></div>
+        <div class="chain-context">
+          <span>2026/11/24 – 12/21 UTC</span>
+          <details class="brief-help" id="channel-help">
+            <summary>字段与筛选说明</summary>
+            <dl>
+              <dt>当前分类</dt><dd id="channel-note"></dd>
+              <dt>流通市值</dt><dd>代币下方显示美元市值。未核实的省略，按市值排序时放在末尾。</dd>
+              <dt>活跃天数</dt><dd>28 天内观察到买入的天数。未见记录也可能是采样不完整。</dd>
+              <dt>观察笔数</dt><dd>按交易哈希或签名去重，订单簿按成交编号去重。关联买入单列。</dd>
+              <dt>主池参与率</dt><dd>经过最常见目标池的交易笔数 ÷ 观察笔数。同笔可经过多个池。</dd>
+              <dt>最近一笔</dt><dd>已核样本的最后成交日，可能晚于观察期。</dd>
+            </dl>
+          </details>
+        </div>
+        <div class="table-wrap"><table id="chain-table">
+          <thead><tr><th>代币 / 流通市值</th><th>观察笔数</th><th>活跃天数</th><th>池数</th><th>主池参与率</th><th>证据类型</th><th>最近一笔 UTC</th></tr></thead>
+          <tbody id="chain-rows"></tbody>
+        </table></div>
+        <div id="chain-detail" hidden>
+          <div class="section-title"><h2 id="chain-title"></h2><button id="chain-close">收起详情</button></div>
+          <section id="channel-flow" aria-label="回购路径图"></section>
+          <div id="chain-summary"></div>
+          <div id="chain-trades"></div>
+        </div>
+
+      </div>
+    </div>
     <footer><span>Token Value Research</span><a href="../research/framework.md">完整计算口径 ↗</a></footer>
   </main>
   <dialog id="source-dialog" aria-labelledby="source-title">
     <div class="source-head"><div><span class="eyebrow">数据来源与计算过程</span><h2 id="source-title"></h2></div><button id="source-close" aria-label="关闭数据来源">关闭</button></div>
     <div id="source-content" aria-live="polite"></div>
   </dialog>
-  <script type="module" src="./app.js?v=33"></script>
+  <script type="module" src="./workspaces.js"></script>
+  <script type="module" src="./app.js?v=39"></script>
 </body>
 </html>

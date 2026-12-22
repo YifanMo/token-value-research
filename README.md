@@ -1,4 +1,37 @@
-# 协议收入与代币价值研究框架
+# 协议收入、代币价值与链上回购研究
+
+[链上回购看板](https://token-value-monitor.moyf868.chatgpt.site/web/#buybacks) · [基本面分析](https://token-value-monitor.moyf868.chatgpt.site/web/#fundamentals)
+
+## 链上回购研究框架
+
+从协议执行事件出发，把付款、池内换币、收币按交易对齐。协议直接购买、第三方关联成交和订单簿撮合分开统计。回购后的奖励或销毁不重复计作市场买入。
+
+| 环节 | 代码入口 | 作用 |
+| --- | --- | --- |
+| 获取交易 | [以太坊](scripts/channel_history/uni.py) · [Solana 和 HyperCore](scripts/channel_history/fetch.py) | 只读查询，原始响应缓存在本地 |
+| 识别买入 | [UNI](scripts/channel_history/match.py) · [RAY](scripts/channel_history/ray.py) | 对照池内成交、代币转账、指令和交付顺序 |
+| 校验和归档 | [AMM 数据构建](scripts/build_amm.py) · [路径证据](scripts/channel_history/routes.py) | 适配各协议，按项目和月份组织交易及证据 |
+| 展示 | [统计](web/amm-data.js) · [散点图](web/amm-chart.js) · [单笔路径](web/transaction-flow.js) | 点击成交点查看整笔交易，包含同笔其他池子 |
+
+### 不下载历史数据也能验证统计规则
+
+使用 Node.js 20 或更高版本，在仓库根目录运行：
+
+```sh
+node --test tests/buyback-framework.test.js
+```
+
+测试用一笔模拟交易演示拆单、缺失前价和归因过滤。交易按哈希或签名计数，同一笔经过同一池多次也只算一次。散点按有前后价格的成交绘制，纵轴为（成交后池价 / 成交前池价 − 1）× 100%。单池涨幅不代表可实现的收益。
+
+### 数据范围和复现条件
+
+这次更新只提交框架。下方旧版基本面快照仍保留。新版回购的历史回执、月度分片、研究底稿和节点配置均未上传。直接启动本地服务不会自动获得线上回购历史，查看真实案例请打开上方看板。
+
+- 读代码可从 [四周统计](scripts/channel_history/build.py) 和 [前端筛选](web/pool-workspace.js) 开始。示例窗口是 2026-11-24 至 2026-12-21 UTC，采样范围、区块边界和池列表随研究版本变化。迁移时应一起更新并重新验证。
+- 以太坊采集示例读取环境变量 ARCHIVE_ALIAS（自有 SSH 别名）和 ARCHIVE_PORT（远端本机 RPC 端口）。需自行准备归档节点。其他示例依赖公开接口，存在分页与限流。不要提交凭据或本地缓存。
+- 全量构建依赖各协议的原始研究输入及快照，部分适配器会验证特定批次的摘要。网页读取 data/amm-buybacks/catalog.json、按代币分月的成交文件及 data/channel-history/summary.json 等路径证据。仅凭仓库无法重建全部历史。
+
+## 原版基本面研究
 
 已接入 HYPE、PUMP、UNI、JUP、RAY、CAKE、BNB、AAVE、ASTER 的研究与数据快照。当前数据快照：2026-10-14（北京时间），完整UTC日截止2026-10-12；机制与排期保留各自复核日期。工具只读取公开研究数据，无交易功能。
 

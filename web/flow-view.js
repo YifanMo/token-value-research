@@ -28,10 +28,19 @@ function compositionMarkup(node,project) {
   return `<details class="flow-composition"><summary>${label}</summary>${rows}<p>${c.complete?'同窗分项记录完整':`分项仅覆盖${c.observed_days}/${c.days}天，不能视为完整构成`}。${known(c.difference_from_total_usd)&&Math.abs(c.difference_from_total_usd)>.01?`与总额差${money(c.difference_from_total_usd)}，保留差异。`:''}${valuation&&project.ticker==='UNI'?'v2／v4等兑换集中挂v3接口，按链展示不代表费用来自该版本。':''}</p></details>`;
 }
 
+function executionProofMarkup(record,ticker) {
+  const time=(record.utc_time || record.date || '').replace('T',' ').replace(/(?:\+00:00|Z)$/,' UTC');
+  const amount=known(record.tokens) ? `${record.tokens.toLocaleString('en-US',{maximumFractionDigits:8})} ${ticker}` : '';
+  const links=[link('交易记录',record.tx_url || record.transaction_url),link('官方公告',record.official_source),
+    link('公告快照',record.official_evidence?.response_path)].filter(Boolean).join(' · ');
+  return `<li>${esc(time)}${amount?` · ${esc(amount)}`:''} ${links}</li>`;
+}
+
 function nodeExplanationMarkup(node,rule,model) {
   const funding=node.id==='funding';
   if (!node.note && !(funding && rule.funding_rule) && !(funding && known(model.unallocatedUsd))) return '';
-  const proof=node.records?.length ? `<p>已核${node.records.length}笔：${node.records.map(record=>`${esc(record.date)} ${link('交易记录',record.tx_url || record.transaction_url)}`).join('；')}。</p>${(node.sources || []).map(source=>`<p>${link('核验来源',source.url)} ${link('保存响应',source.response_path)}</p>`).join('')}` : '';
+  const proofSources=[...new Map((node.sources || []).map(source=>[source.source_key || source.response_path || source.url,source])).values()];
+  const proof=node.records?.length ? `<p>已核${node.records.length}笔：</p><ul>${node.records.map(record=>executionProofMarkup(record,model.ticker)).join('')}</ul>${proofSources.map(source=>`<p>${link('核验来源',source.url)} ${link('保存响应',source.response_path)}</p>`).join('')}` : '';
   return `<details class="flow-composition"><summary>说明与口径</summary>${node.note?`<p>${esc(node.note)}</p>`:''}${funding&&rule.funding_rule?`<p class="flow-policy">${esc(rule.funding_rule)}</p>`:''}${funding&&known(model.unallocatedUsd)?'<p>其他协议收入分配为统计金额，尚未扣完整经营成本。</p>':''}${proof}</details>`;
 }
 

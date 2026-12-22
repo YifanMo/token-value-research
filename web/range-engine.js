@@ -1,3 +1,4 @@
+import {catalogWindow} from './catalog-metrics.js';
 import {createRangeProject, validateDateRange} from './periods.js';
 import {createVerifiedReader, mapLimited} from './data-loader.js';
 import {isReserveBurn} from './models.js';
@@ -9,6 +10,15 @@ export function createRangeEngine(reader = createVerifiedReader()) {
     if (!range.valid) throw Error(range.error);
     const errors = [];
     const output = await mapLimited(projects, 2, async project => {
+      if (project.catalog_metrics) {
+        let rows=[];
+        try {
+          const series=await reader(project.catalog_metrics.series);
+          if(series.ticker!==project.ticker || !Array.isArray(series.rows)) throw Error('历史序列与项目不匹配');
+          rows=series.rows;
+        } catch(error) { errors.push(project.ticker+'：'+error.message); }
+        return {ticker:project.ticker,window:catalogWindow(rows,start,end,range.days),custom_range:range};
+      }
       const kinds = isReserveBurn(project) ? ['chain_fees','gas_burn_policy_estimate'] : ['fees','revenue','holders'];
       const candidates = [...(project.data_sources || []).filter(source => kinds.includes(source.kind)
         && !(source.kind==='revenue' && source.status==='unsupported')),

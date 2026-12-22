@@ -12,6 +12,8 @@ import hashlib
 import json
 import math
 from pathlib import Path
+import subprocess
+import sys
 import threading
 import time
 import urllib.error
@@ -874,6 +876,24 @@ def compile_snapshot(as_of, fetch_meta, now=None):
     return snapshot
 
 
+def refresh_local_catalog(snapshot, offline=False):
+    """Refresh local extensions only on checkouts with the buyback research inputs."""
+    directory = ROOT / 'data' / 'catalog-metrics'
+    if not ((ROOT / 'data/amm-buybacks/catalog.json').is_file()
+            and (directory / 'supply-evidence.json').is_file()):
+        return {}
+    command = [sys.executable, str(ROOT / 'scripts/catalog_metrics.py')]
+    if offline:
+        command.append('--offline')
+    result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
+    data = load(directory / 'overview.json', {})
+    if result.returncode and not data.get('errors'):
+        return {'errors': {'catalog': (result.stderr or result.stdout)[-600:] or '未生成扩展快照'}}
+    if not data or any(data.get(k) != snapshot[k] for k in ('completed_day_cutoff_utc', 'as_of')):
+        return {'errors': {'catalog': '本地扩展快照与主表日期不一致'}}
+    return {'tickers': [p['ticker'] for p in data['projects']], 'errors':data.get('errors', {})}
+
+
 def main():
     run_started_at = dt.datetime.now(UTC)
     parser = argparse.ArgumentParser(description=__doc__)
@@ -917,7 +937,9 @@ def main():
         snapshot = compile_snapshot(as_of, status, now=run_started_at)
     except ValueError as error:
         parser.exit(2, f"未覆盖当前快照：{error}\n")
+    local = refresh_local_catalog(snapshot, args.offline)
     print(json.dumps({"projects": len(snapshot["projects"]), "as_of": args.as_of,
+                      "local_catalog": local, "comparison_rows": len(snapshot["projects"]) + len(local.get('tickers', [])),
                       "completed_day_cutoff_utc": snapshot["completed_day_cutoff_utc"],
                       "sources": {key: value["status"] for key, value in status.items()},
                       "errors": {key: value["refresh_error"] for key, value in status.items() if "refresh_error" in value}}, ensure_ascii=False))

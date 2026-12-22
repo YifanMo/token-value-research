@@ -5,14 +5,22 @@ import {moneyFlowMarkup,connectMoneyFlow} from './flow-view.js';
 import {buildConclusion} from './conclusions.js';
 import {validateDateRange} from './periods.js';
 import {selectedChartData} from './charts.js';
-import {HistoryLoader} from './data-loader.js';
+import {HistoryLoader, createVerifiedReader} from './data-loader.js';
 import {isReserveBurn, statisticLabel, isHypeFeeReconciliation, captureBadge, HOLDER_RETURN_RULE, onchainSupplySummary} from './models.js';
 import {burnFinancialMarkup, burnStats, bnbAnnualBurnStats} from './burns.js';
 import {feeReconciliationMarkup} from './fee-view.js';
 import {sortProjects} from './comparison-sort.js';
+import {catalog} from './amm-data.js';
+import {mountBuybacks} from './amm-view.js';
+
+import {supplyAmount, walletSummary} from './catalog-metrics.js';
+
+let corePoolData, disposeAmm=()=>{};
+const catalogAlerts=[];
+const detail=document.querySelector('#detail');
 
 const valuationBasis = 'reported';
-const state = {days:30, ticker:'HYPE', detailOpen:false, detailTab:'flow', event:null, preset:30, start:null, end:null, sort:{key:null,direction:'desc'}};
+const state = {days:30, ticker:'HYPE', detailOpen:false, detailTab:'flow', event:null, preset:30, start:null, end:null, sort:{key:'marketCap',direction:'desc'}};
 let snapshot;
 let baseSnapshot;
 let historyLoader;
@@ -30,11 +38,17 @@ const amount = (value, currency = false) => {
   const abs = Math.abs(value);
   return prefix+(abs >= 1e9 ? `${(value/1e9).toFixed(2)}B` : abs >= 1e6 ? `${(value/1e6).toFixed(2)}M` : abs >= 1e3 ? `${(value/1e3).toFixed(2)}K` : value.toLocaleString('en-US',{maximumFractionDigits:4}));
 };
-const price = value => known(value) ? '$'+value.toLocaleString('en-US',{maximumFractionDigits:value<.01?8:2}) : '—';
+const marketAmount = (value,other) => {
+  if (!known(value)||!known(other)||value===other||amount(value,true)!==amount(other,true))return amount(value,true);
+  const [unit,suffix]=value>=1e9?[1e9,'B']:value>=1e6?[1e6,'M']:[1e3,'K'];
+  return value>=1e3?'$'+(value/unit).toFixed(3)+suffix:amount(value,true);
+};
+const price = value => known(value) ? '$'+value.toLocaleString('en-US',{maximumFractionDigits:value<.01?8:value<1?5:2}) : '—';
 const signed = value => known(value) ? `${value>0?'+':''}${pct(value)}` : '缺数据';
 const metricPair = (a,b) => valuationPair(a,b,pct);
 const multiple = value => known(value) ? `${value.toFixed(2)}x` : '—';
-const valuationPair = (a,b,format=multiple) => `<span class="valuation-pair"><span class="valuation-row"><span class="valuation-label" title="按已经流通的代币估值">流通市值</span><span class="valuation-value">${format(a)}</span></span><span class="valuation-row"><span class="valuation-label" title="CoinGecko完全稀释估值，考虑尚未流通的供应">FDV</span><span class="valuation-value">${format(b)}</span></span></span>`;
+const valuationPair = (a,b,format=multiple) => !known(a)&&!known(b)
+  ? '<span class="cell-tag">暂无可比值</span>' : `<span class="valuation-pair"><span class="valuation-row"><span class="valuation-label" title="按已经流通的代币估值">流通市值</span><span class="valuation-value">${format(a)}</span></span><span class="valuation-row"><span class="valuation-label" title="完全稀释估值，考虑尚未流通的供应">FDV</span><span class="valuation-value">${format(b)}</span></span></span>`;
 const holderScopeLabel = scope => scope?.label || (scope?.status === 'requires_action' ? '额外参与收益已排除' : '旧分成待拆分');
 const holderMultipleMarkup = ref => ref.holderScope?.eligible === false
   ? `<span class="cell-tag">${holderScopeLabel(ref.holderScope)}</span>` : valuationPair(ref.peMc,ref.peFdv);
@@ -42,6 +56,10 @@ const link = source => `<a href="${esc(source.url)}" target="_blank" rel="norefe
 const evidenceNames = {official:'官方排期',contract:'原合约资格',tracker:'第三方模型',run_rate:'当前速度外推',scenario:'情景假设',reported_plan:'二级报道拟执行',approved_policy:'已通过政策',ended:'原排期已结束',authority:'权限上限',protocol_policy:'现行协议规则',unknown:'尚未核实'};
 const primaryComponent = project => project.supply_forecast?.components?.find(c=>c.id===project.supply_forecast.overview_component_id);
 function supplyWindowMarkup(project, component, days, showRatio=false) {
+  if(project.catalog_metrics){
+    const tokens=supplyAmount(project.catalog_metrics.supply,days);
+    return amount(tokens)+(known(tokens)&&showRatio?`<span class="number-sub">${pct(ratio(tokens,project.market.circulating_supply))} / 当前流通</span>`:'');
+  }
   const summary=componentWindowSummary(component,snapshot.as_of,days);
   const value=known(summary.amount)?summary.amount:summary.known_amount;
   if (!known(value)) return '<span>未公布</span><span class="number-sub">'+esc(component?.missing_label||'缺少可用排期')+'</span>';
@@ -55,6 +73,10 @@ function supplyWindowMarkup(project, component, days, showRatio=false) {
 }
 
 function supplyReference(project) {
+  if(project.catalog_metrics){
+    const release=project.catalog_metrics.supply;
+    return `<button class="metric-button" data-supply="${esc(project.ticker)}" aria-label="${esc(project.ticker)} 查看未来释放依据">${amount(release?.tokens)}<span class="cell-tag">${esc(release?.label||'待核实')}</span></button>`;
+  }
   const component=primaryComponent(project);
   const summary=componentWindowSummary(component,snapshot.as_of,365);
   const value=known(summary.amount)?summary.amount:summary.known_amount;
@@ -67,6 +89,7 @@ function supplyReference(project) {
 function openSupply(ticker) {
   const project=snapshot.projects.find(item=>item.ticker===ticker),forecast=project?.supply_forecast;
   if(!project) return;
+  if(project.catalog_metrics)return catalogDialog(project,'supply');
   $('#source-title').textContent=`${ticker} · 未来释放依据`;
   $('#source-content').innerHTML=`<div class="source-meaning"><p>未来窗口从${esc(snapshot.as_of)}起算；展示具体释放项目，不代表全年全部流通增量。模型、预算与实际分发分别标明。</p>${forecast?.response_path?`<p>${link({title:'本次排期 JSON ↗',url:forecast.response_path})}</p><p>保存文件 SHA-256：<code>${esc(forecast.stored_sha256)}</code></p>`:''}</div>${supplyDetailMarkup(project)}`;
   if(!$('#source-dialog').open) $('#source-dialog').showModal();
@@ -166,6 +189,8 @@ const feeReconciliation = feeReconciliationMarkup;
 
 function render() {
   $('#snapshot-date').textContent = `数据快照 · ${snapshot.as_of}`;
+  const quotes=snapshot.projects.map(p=>p.market?.last_updated).filter(Boolean).sort();
+  $('#snapshot-date').title=quotes.length?`各币行情时间 ${quotes[0]} — ${quotes.at(-1)}，可点市值查看。`:'';
   $('#token-count').textContent = `${snapshot.projects.length} 个代币`;
   $('#token-selector').value = state.detailOpen?state.ticker:'';
   document.querySelectorAll('[data-days]').forEach(button => button.setAttribute('aria-pressed',Number(button.dataset.days)===state.preset));
@@ -174,10 +199,10 @@ function render() {
   $('#range-context').textContent=`${state.start} — ${state.end} · ${state.days}天 · UTC`;
   renderComparison();
   const missing = Object.entries(snapshot.source_status).filter(([,value])=>value.status==='missing');
-  const stale = snapshot.projects.filter(p=>(!isReserveBurn(p)&&p.flow_lag_days>0) || p.market_lag_days>0);
+  const stale = snapshot.projects.filter(p=>(!isReserveBurn(p)&&p.flow_lag_days>0&&p.flow_lag_days!==999) || p.market_lag_days>0);
   const failed = Object.entries(snapshot.source_status).filter(([,value])=>value.refresh_error && value.status!=='missing').map(([key,value])=>sourceIssueSummary(key,value,snapshot.projects));
-  const notices=[missing.length?`${missing.length}个来源缺失`:'',stale.length?`${stale.length}个代币有滞后数据`:'',failed.length?`${failed.length}个来源更新失败`:'',snapshot!==baseSnapshot&&historyReadErrors.length?`${historyReadErrors.length}份历史归档待核`:''].filter(Boolean);
-  $('#errors').innerHTML=notices.length?`<details class="alert compact-alert"><summary>${notices.map(esc).join(' · ')} <span>查看原因</span></summary>${missing.length?`<p>暂缺来源：${missing.map(([key])=>esc(key)).join('、')}；相应字段缺数据，不补零。</p>`:''}${stale.length?`<p>${stale.map(p=>esc(p.ticker)).join('、')}数据有滞后，实际时间见项目来源。</p>`:''}${failed.map(issue=>`<p><strong>${esc(issue.name)}：${esc(issue.cause)}</strong><br>${esc(issue.impact)} 上次成功：${esc(issue.lastSuccess||'未知')}。 ${link({title:'查看接口 ↗',url:issue.url})}</p>`).join('')}${snapshot!==baseSnapshot&&historyReadErrors.length?`<p>${historyReadErrors.map(esc).join('<br>')}</p>`:''}</details>`:'';
+  const notices=[...catalogAlerts,missing.length?`${missing.length}个来源缺失`:'',stale.length?`${stale.length}个代币有滞后数据`:'',failed.length?`${failed.length}个来源更新失败`:'',snapshot!==baseSnapshot&&historyReadErrors.length?`${historyReadErrors.length}份历史归档待核`:''].filter(Boolean);
+  $('#errors').innerHTML=notices.length?`<details class="alert compact-alert"><summary>${notices.map(esc).join(' · ')} <span>查看原因</span></summary>${catalogAlerts.length?'<p>请检查本地回购目录及扩展快照。仅对齐相同截止日的指标，来源页保留原抓取时间。</p>':''}${missing.length?`<p>暂缺来源：${missing.map(([key])=>esc(key)).join('、')}；相应字段缺数据，不补零。</p>`:''}${stale.length?`<p>${stale.map(p=>esc(p.ticker)).join('、')}数据有滞后，实际时间见项目来源。</p>`:''}${failed.map(issue=>`<p><strong>${esc(issue.name)}：${esc(issue.cause)}</strong><br>${esc(issue.impact)} 上次成功：${esc(issue.lastSuccess||'未知')}。 ${link({title:'查看接口 ↗',url:issue.url})}</p>`).join('')}${snapshot!==baseSnapshot&&historyReadErrors.length?`<p>${historyReadErrors.map(esc).join('<br>')}</p>`:''}</details>`:'';
   renderSupplyOverview();
   bindTableActions($('#supply-overview'));
   renderDetail();
@@ -189,30 +214,42 @@ function orderedProjects() {
 }
 
 function renderComparison() {
+  // Move the one live detail instance through a re-sort, retaining chart state.
+  if (detail.closest('.detail-host')) $('.comparison').after(detail);
   $('#comparison-body').innerHTML = orderedProjects().map(project => {
     const m = calculate(project,state.days,valuationBasis);
     const ticker=esc(project.ticker),selected=state.detailOpen&&state.ticker===project.ticker;
     const annual=isReserveBurn(project)?bnbAnnualBurnStats(project,state.end,{fdv:m.fdv}):null;
-    const income=isReserveBurn(project)?'不适用':m.revenueStatus==='valuation_only'?'待核':amount(m.revenue,true);
-    const incomeTags=[m.revenueStatus==='valuation_only'?'独立收入待核':'',!isReserveBurn(project)&&m.coverage?.revenue?.complete===false?`覆盖${m.coverage.revenue.coverage_days}/${state.days}天`:'',project.ticker==='JUP'?'待去重':''].filter(Boolean);
-    const yieldMarkup=annual?`<button class="metric-button" data-financial="${ticker}" aria-label="${ticker} 查看近365天季度销毁收益率" title="${esc(annual.start)} — ${esc(annual.end)} · 当前价估值">${metricPair(annual.yieldMc,annual.yieldFdv)}<span class="cell-tag">近365天 · 季度销毁${annual.quarterlyComplete?'':'待核'}</span></button>`:m.holderScope?.eligible===false?`<button class="metric-button" data-financial="${ticker}" aria-label="${ticker} 查看持币收益范围"><span class="cell-tag">${holderScopeLabel(m.holderScope)}</span></button>`:`<button class="metric-button" data-source="${ticker}" aria-label="${ticker} 查看年化回购销毁收益率来源">${metricPair(m.grossYieldMc,m.grossYieldFdv)}${!known(m.holder)&&m.incomeLinkedCapture?'<span class="cell-tag">年化待核</span>':''}</button>`;
-    return `<tr class="${selected?'selected':''}">
-      <td><button class="token-select" data-token="${ticker}" aria-pressed="${selected}" title="查看 ${ticker} 详情"><strong>${ticker}<span class="token-arrow" aria-hidden="true">↗</span></strong><span title="${esc(project.name)}">${esc(project.name)}</span></button></td>
-      <td><button class="metric-button market-value" data-financial="${ticker}" aria-label="${ticker} 查看流通市值">${amount(project.market.market_cap,true)}</button></td>
-      <td><button class="metric-button market-value" data-financial="${ticker}" aria-label="${ticker} 查看FDV">${amount(m.fdv,true)}</button></td>
+    const income=isReserveBurn(project)?'不适用':m.revenueStatus==='valuation_only'?'独立收入待核':known(m.revenue)?amount(m.revenue,true):'待补';
+    const incomeTags=[project.catalog_metrics&&m.coverage?.revenue?.coverage_days===0?(project.ticker==='LINK'?'储备入账 '+amount(m.coverage?.comparison_only?.usd,true):project.ticker==='MKR'?'已迁移':'暂无日值'):!isReserveBurn(project)&&m.coverage?.revenue?.complete===false?`覆盖${m.coverage.revenue.coverage_days}/${state.days}天`:'',project.ticker==='JUP'?'待去重':''].filter(Boolean);
+    const holderLabel=project.catalog_metrics&&!known(m.holder)
+      ?m.coverage?.holders?.coverage_days ? `覆盖${m.coverage.holders.coverage_days}/${state.days}天`
+        :project.ticker==='MKR'&&state.start>='2024-09-17'?'已迁至 SKY'
+        :project.data_sources.some(s=>s.kind==='settlements')?'超出核查期':project.capture?.stat_label
+      :project.capture?.stat_label;
+    const yieldMarkup=project.catalog_metrics?`<button class="metric-button" data-financial="${ticker}" aria-label="${ticker} 回购金额与收益率">${known(m.holder)?metricPair(m.grossYieldMc,m.grossYieldFdv):'—'}<span class="cell-tag">${esc(holderLabel)}</span></button>`:annual?`<button class="metric-button" data-financial="${ticker}" aria-label="${ticker} 查看近365天季度销毁收益率" title="${esc(annual.start)} — ${esc(annual.end)} · 当前价估值">${metricPair(annual.yieldMc,annual.yieldFdv)}<span class="cell-tag">近365天 · 季度销毁${annual.quarterlyComplete?'':'待核'}</span></button>`:m.holderScope?.eligible===false?`<button class="metric-button" data-financial="${ticker}" aria-label="${ticker} 查看持币收益范围"><span class="cell-tag">${holderScopeLabel(m.holderScope)}</span></button>`:`<button class="metric-button" data-source="${ticker}" aria-label="${ticker} 查看年化回购销毁收益率来源">${metricPair(m.grossYieldMc,m.grossYieldFdv)}${!known(m.holder)&&m.incomeLinkedCapture?'<span class="cell-tag">年化待核</span>':''}</button>`;
+    return `<tr data-symbol="${ticker}" class="${selected?'selected':''}">
+      <td><button class="token-select" data-token="${ticker}" aria-expanded="${selected}" aria-controls="detail" title="展开 ${ticker} 基本面"><strong>${ticker}<span class="token-arrow" aria-hidden="true">❯</span></strong><span title="${esc(project.name)}">${esc(project.name)}</span></button></td>
+      <td><button class="metric-button market-value" data-financial="${ticker}" aria-label="${ticker} 查看流通市值" title="${exactMoney(project.market.market_cap)}">${marketAmount(project.market.market_cap,m.fdv)}</button></td>
+      <td><button class="metric-button market-value" data-financial="${ticker}" aria-label="${ticker} 查看FDV" title="${exactMoney(m.fdv)}">${marketAmount(m.fdv,project.market.market_cap)}</button></td>
       <td><button class="metric-button market-value" data-financial="${ticker}" aria-label="${ticker} 查看协议收入口径">${income}${incomeTags.map(label=>`<span class="cell-tag">${esc(label)}</span>`).join('')}</button></td>
       <td>${yieldMarkup}</td>${financialCells(project,m)}<td class="accent overview-supply">${supplyReference(project)}</td>
       <td class="source-cell"><button class="source-open" data-source="${ticker}" aria-label="${ticker} 查看本次 API 返回">来源 ↗</button></td></tr>`;
   }).join('');
   updateSortIndicators();
   bindTableActions($('#comparison-body'));
+  if(state.detailOpen)placeDetail();
 }
 
 function bindTableActions(container) {
   container.querySelectorAll('[data-source]').forEach(button=>button.addEventListener('click',()=>openSource(button.dataset.source)));
   container.querySelectorAll('[data-supply]').forEach(button=>button.addEventListener('click',()=>openSupply(button.dataset.supply)));
   container.querySelectorAll('[data-financial]').forEach(button=>button.addEventListener('click',()=>openFinancial(button.dataset.financial)));
-  container.querySelectorAll('[data-token]').forEach(button => button.addEventListener('click',()=>selectToken(button.dataset.token,true)));
+  container.querySelectorAll('[data-token]').forEach(button => button.addEventListener('click',()=>{
+    const ticker=button.dataset.token;
+    if(container.id==='comparison-body'&&state.detailOpen&&ticker===state.ticker)closeDetail();
+    else selectToken(ticker,true,container.id==='supply-overview'?'supply':'flow');
+  }));
   container.querySelectorAll('[data-quarter-plan]').forEach(button=>button.addEventListener('click',()=>{
     selectToken(button.dataset.quarterPlan);
     showDetailTab('flow');
@@ -221,7 +258,7 @@ function bindTableActions(container) {
 }
 
 function updateSortIndicators() {
-  document.querySelectorAll('.comparison th').forEach(header=>{
+  document.querySelectorAll('#comparison-scroll>table>thead th').forEach(header=>{
     const active=[...header.querySelectorAll('[data-sort]')].some(button=>button.dataset.sort===state.sort.key);
     header.setAttribute('aria-sort',active ? (state.sort.direction==='asc' ? 'ascending' : 'descending') : 'none');
   });
@@ -233,40 +270,61 @@ function updateSortIndicators() {
   const active=document.querySelector('[data-sort="'+state.sort.key+'"]');
   const textKey=['ticker','name'].includes(state.sort.key);
   $('#sort-status').textContent=active ? active.dataset.sortLabel+' · '+(textKey ? (state.sort.direction==='asc' ? 'A → Z' : 'Z → A') : (state.sort.direction==='asc' ? '从低到高' : '从高到低'))+'；缺失或不适用置后。' : '点击表头排序；缺失或不适用置后。';
-  $('#reset-sort').hidden=!state.sort.key;
+  $('#reset-sort').hidden=state.sort.key==='marketCap'&&state.sort.direction==='desc';
 }
 
-function selectToken(ticker,scrollToDetail=false) {
-  if (!snapshot.projects.some(project=>project.ticker===ticker)) return;
-  const changed=state.ticker!==ticker;
-  state.ticker=ticker;
-  state.detailOpen=true;
-  if(changed) state.detailTab='flow';
-  state.event=null;
-  $('#token-selector').value=ticker;
+function placeDetail(){
+  const row=$('#comparison-body tr.selected');
+  if(!row)return;
+  let host=$('#comparison-body .detail-host');
+  if(!host){
+    host=document.createElement('tr');
+    host.className='detail-host';
+    const cell=host.insertCell();
+    cell.colSpan=row.cells.length;
+    cell.append(detail);
+  }
+  row.after(host);
+}
+
+function markSelection(){
+  $('#token-selector').value=state.detailOpen?state.ticker:'';
   document.querySelectorAll('[data-token]').forEach(button=>{
-    const selected=button.dataset.token===ticker;
-    button.setAttribute('aria-pressed',selected);
+    const selected=state.detailOpen&&button.dataset.token===state.ticker;
+    button.setAttribute(button.hasAttribute('aria-controls')?'aria-expanded':'aria-pressed',selected);
     button.closest('tr')?.classList.toggle('selected',selected);
   });
+}
+
+function selectToken(ticker,scrollToDetail=false,tab='flow') {
+  if(!snapshot.projects.some(p=>p.ticker===ticker))return;
+  Object.assign(state,{ticker,detailOpen:true,detailTab:tab,event:null});
+  markSelection();
+  placeDetail();
   renderDetail();
-  if (scrollToDetail) $('#detail').scrollIntoView({behavior:'auto',block:'start'});
+  if(scrollToDetail)requestAnimationFrame(()=>{
+    if(state.detailOpen&&state.ticker===ticker){
+      $('#comparison-scroll').scrollLeft=0;
+      $('#comparison-body tr.selected')?.scrollIntoView({block:'start',inline:'nearest'});
+    }
+  });
 }
 
 function closeDetail() {
+  disposeAmm();
+  const button=$('#comparison-body tr.selected [data-token]');
   state.detailOpen=false;
-  $('#token-selector').value='';
-  $('#detail').hidden=true;
-  $('#close-detail').hidden=true;
-  document.querySelectorAll('[data-token]').forEach(button=>{
-    button.setAttribute('aria-pressed',false);
-    button.closest('tr')?.classList.remove('selected');
-  });
-  renderComparison();
+  detail.hidden=true;
+  $('.comparison').after(detail);
+  detail.replaceChildren();
+  $('#comparison-body .detail-host')?.remove();
+  markSelection();
+  button?.focus({preventScroll:true});
+  button?.closest('tr').scrollIntoView({block:'nearest',inline:'nearest'});
 }
 
 function showDetailTab(tab) {
-  if(!['flow','supply','history','sources','conclusion'].includes(tab)) return;
+  if(!['flow','buybacks','supply','history','sources','conclusion'].includes(tab)) return;
   state.detailTab=tab;
   document.querySelectorAll('[data-detail-tab]').forEach(button=>{
     const active=button.dataset.detailTab===tab;
@@ -275,12 +333,26 @@ function showDetailTab(tab) {
   });
   document.querySelectorAll('[data-detail-panel]').forEach(panel=>panel.hidden=panel.dataset.detailPanel!==tab);
   const project=snapshot.projects.find(p=>p.ticker===state.ticker);
+  const panel=$('#panel-buybacks');
+  if(tab==='buybacks'&&!panel.hasChildNodes()) {
+    const wallet=project?.data_sources?.some(s=>s.kind==='settlements');
+    const missingReason=project?.catalog_metrics&&!wallet&&!project.windows[state.days]?.holders?.complete
+      ?project.capture?.stat_note:null;
+    panel.textContent='正在读取成交记录…';
+    corePoolData??=catalog();
+    corePoolData.then(entries=>{
+      if(!panel.isConnected)return;
+      disposeAmm=mountBuybacks(panel,entries.get(project.ticker),{start:state.start,end:state.end,latest:false,wallet,missingReason});
+    }).catch(()=>{corePoolData=null;panel.textContent='回购资料暂不可用，其他基本面数据可正常查看。';});
+    if(wallet)renderWallet(panel,project,true);
+  }
   if(tab==='history') renderAnalysis(project);
-  if(tab==='flow') connectMoneyFlow(project,state.days);
+  if(tab==='flow'&&!project?.catalog_metrics) connectMoneyFlow(project,state.days);
 }
 
 async function openFinancial(ticker) {
   const project=snapshot.projects.find(p=>p.ticker===ticker), days=state.days;
+  if(project.catalog_metrics)return catalogDialog(project,'financial');
   if (isReserveBurn(project)) {
     sourceRequest?.abort();
     $('#source-title').textContent=`${ticker} · 已核销毁记录与估值口径`;
@@ -344,6 +416,7 @@ async function openFinancial(ticker) {
 
 async function openSource(ticker) {
   const project=snapshot.projects.find(p=>p.ticker===ticker);
+  if(project.catalog_metrics)return catalogDialog(project,'sources');
   if (isReserveBurn(project)) return openFinancial(ticker);
   const source=buybackSource(project), m=calculate(project,state.days,valuationBasis), days=state.days;
   const dialog=$('#source-dialog');
@@ -413,22 +486,181 @@ function onchainSupplyMarkup(project) {
   return `<details class="card"><summary>独立链上供应核验 · ${esc(summary.chain)}</summary>${summary.fields.map(field=>`<p>${esc(field.label)}：${esc(field.value)}${field.unit?' '+esc(field.unit):''}</p>`).join('')}<p>${esc(summary.note)}</p><p class="data-status">RPC抓取时间：${esc(summary.retrievedAt)}</p>${summary.sources.length?`<div class="sources">${summary.sources.map(source=>`${source.url?link({title:'核验来源',url:source.url}):''} ${source.response_path?link({title:'本次保存响应',url:source.response_path}):''}`).join(' ')}</div>`:''}</details>`;
 }
 
+function catalogEvidence(sources) {
+  const labels={market:'行情与供应',fees:'手续费',revenue:'协议收入来源',holders:'回购统计来源',
+    reported_holders:'上游数据 · 仅对照',quote:'稳定币日价',historical_quote:'补充价格',series:'参与计算的日序列',
+    settlements:'钱包成交明细',contract_quote:'付款代币美元日价',rpc:'原始交易日志、收据与区块'};
+  return sources.filter(Boolean).map(s=>{
+    const name=labels[s.kind]||s.title||s.provider||'释放依据';
+    const date=s.retrieved_at?.replace('T',' ').slice(0,19);
+    const time=s.status==='derived'?'由逐笔记录汇总':date?`抓取于 ${date} UTC`:'';
+    return `<div class="catalog-source"><strong>${esc(name)}</strong>
+      <span class="number-sub">${esc([s.provider,s.status==='unsupported'?'接口不支持':time,s.latest_observation?'数据至 '+String(s.latest_observation).slice(0,10):''].filter(Boolean).join(' · '))}</span>
+      ${s.refresh_error?`<p class="error">本次更新失败 · ${esc(s.refresh_error)}</p>`:''}
+      <div class="source-links">${s.url?link({title:s.url.startsWith('../')?'核查依据 ↗':'原始来源 ↗',url:s.url}):''}
+      ${s.response_path?link({title:s.status==='derived'?'逐日计算 ↗':s.kind==='settlements'?'逐笔成交 ↗':'保存响应 ↗',url:s.response_path}):''}</div>
+      ${s.sha256?`<details><summary>文件 SHA-256</summary><code>${esc(s.sha256)}</code></details>`:''}</div>`;
+  }).join('');
+}
+
+function catalogSupplyMarkup(project){
+  const r=project.catalog_metrics.supply;
+  const m=project.market;
+  const fields=[['当前流通',m.circulating_supply],['总量',m.total_supply],['最大供应',m.max_supply]];
+  return `<article class="card"><h3>${esc(project.ticker)} · 供应与释放</h3>
+    <div class="catalog-ledger">${fields.map(([k,v])=>`<div>${k}<strong>${amount(v)}</strong></div>`).join('')}</div>
+    <h3>${esc(r?.label||'待核实')} · ${esc(snapshot.as_of)} 起</h3>
+    <div class="catalog-ledger">${[30,90,365].map(d=>`<div>未来 ${d} 天<strong>${amount(supplyAmount(r,d))}</strong></div>`).join('')}</div>
+    <p>${esc(r?.note||'暂无与本次快照对应的释放排期。')}</p>
+    ${r?.start?`<p>全年窗口 ${esc(r.start)} 至 ${esc(r.end)}，单位为 ${esc(project.ticker)} 枚。</p>`:''}
+    ${catalogEvidence(r?.sources||[])}</article>`;
+}
+
+const exactMoney=value=>known(value)?'$'+value.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):'—';
+const readWallet=createVerifiedReader();
+async function renderWallet(host,project,showDays=false){
+  const ledger=project.data_sources.find(s=>s.kind==='settlements');
+  const win=project.windows[state.days]?.holders;
+  if(!ledger||!win)return;
+  const el=document.createElement('div');
+  el.className=showDays?'wallet-summary amm-overview':'wallet-summary';
+  el.textContent='正在核对钱包结算…';
+  if(showDays)host.prepend(el);
+  else host.querySelector('.financial-inputs').after(el);
+  try{
+    const proof=await readWallet(project.data_sources.find(s=>s.kind==='holders'));
+    if(!el.isConnected)return;
+    const summary=walletSummary(proof,project.ticker,win);
+    const {count,paid,tokens,usd,currency,active}=summary;
+    const fmt=v=>Number(v).toLocaleString('en-US',{maximumFractionDigits:4});
+    const title=`${win.start} 至 ${win.end} UTC · 全页窗口`;
+    const coverage=win.complete?'':`核查范围 ${proof.scan_start} 至 ${proof.scan_end}，本期已覆盖 ${win.coverage_days}/${win.days} 天，无法整段年化。`;
+    el.innerHTML=`<strong>${esc(title)}</strong>
+      ${coverage?`<p>${esc(coverage)}</p>`:''}
+      ${win.coverage_days?`<p>${win.complete?'':'已核部分 · '}${count} 笔买入，实付 ${fmt(paid)} ${esc(currency)}（约 ${exactMoney(usd)}），收到 ${fmt(tokens)} ${esc(project.ticker)}。</p>`:''}
+      ${showDays?`<p>${esc(project.capture.stat_note)}${project.ticker==='COW'?' 下方交易池只展示能定位到池的成交，不重复累加。':''}</p>`:''}
+      ${showDays&&active.length?`<details><summary>逐日计算 · ${active.length} 个成交日</summary>
+        ${active.reverse().map(([day,n,cost,qty,price,value])=>`<details class="amm-scope" data-execution-day="${esc(day)}"><summary><strong>${esc(day)} · ${n} 笔</strong>　${fmt(cost)} ${esc(currency)} × $${fmt(price)} ≈ ${exactMoney(value)}　买入 ${fmt(qty)} ${esc(project.ticker)}</summary></details>`).join('')}
+      </details>`:''}
+      ${link({title:'逐笔成交 ↗',url:ledger.response_path})}　${link({title:'核查方法 ↗',url:ledger.url})}`;
+    for(const group of el.querySelectorAll('[data-execution-day]')){
+      group.addEventListener('toggle',()=>{
+        if(!group.open || group.querySelector('a'))return;
+        for(const [tx,cost,qty] of proof.trades[group.dataset.executionDay]){
+          const a=document.createElement('a');
+          a.href='https://etherscan.io/tx/'+tx+'#eventlog';
+          a.rel='noreferrer';
+          a.target='_blank';
+          a.textContent=`${tx.slice(0,10)}…${tx.slice(-6)}　${fmt(cost)} ${currency} → ${fmt(qty)} ${project.ticker} ↗`;
+          group.append(a);
+        }
+      });
+    }
+  }catch(err){
+    el.textContent='钱包明细暂不可用 · '+err.message;
+  }
+}
+
+function comparisonNote(project){
+  const value=project.windows[state.days]?.comparison_only?.usd;
+  if(!known(value))return '';
+  if(project.ticker==='LINK')return `<p>储备入账估值为 ${exactMoney(value)}，含直接转入的 LINK。回购率只用实际支付的采购款。</p>`;
+  const label={SKY:'上游买回和质押奖励合计',ORCA:'xORCA 质押金库采购预算'}[project.ticker];
+  return label?`<p>同期${label}为 ${exactMoney(value)}，单列供核对。</p>`:'';
+}
+
+function catalogAccounts(project){
+  const m=calculate(project,state.days,valuationBasis);
+  const info=project.catalog_metrics;
+  const label=project.capture.stat_label;
+  const missing=s=>s?.complete===false&&s.coverage_days>0?`只覆盖 ${s.coverage_days} / ${state.days} 天`:'';
+  return `<div class="catalog-ledger">
+    <article class="card"><span>用户手续费</span><strong>${exactMoney(m.fees)}</strong><p>${esc(missing(m.coverage?.fees))}</p></article>
+    <article class="card"><span>协议收入</span><strong>${exactMoney(m.revenue)}</strong><p>${esc(info.revenue_note)} ${esc(missing(m.coverage?.revenue))}</p></article>
+    <article class="card"><span>回购 · ${esc(label)}</span><strong>${exactMoney(m.holder)}</strong><p>${esc(project.capture.stat_note)} ${esc(missing(m.coverage?.holders))}</p>${comparisonNote(project)}</article>
+  </div>`;
+}
+
+function catalogSources(project) {
+  const info=project.catalog_metrics;
+  const lines=[...project.data_sources,info.series&&{...info.series,kind:'series'}];
+  return `<article class="card"><h3>数据来源 · ${esc(project.ticker)}</h3>
+    <p>${esc(info.market_note)} ${esc(info.revenue_note)} ${esc(project.capture.stat_note)}</p>
+    ${comparisonNote(project)}${catalogEvidence(lines)}${info.supply?.sources?.length?`<details><summary>未来释放依据</summary>${catalogEvidence(info.supply.sources)}</details>`:''}</article>`;
+}
+
+function catalogDialog(project,mode) {
+  sourceRequest?.abort();
+  const {market, catalog_metrics:info}=project;
+  const m=calculate(project,state.days,valuationBasis),ref=calculateReferenceMultiples(project,state.days,valuationBasis);
+  const titles={supply:'未来释放依据',financial:'估值与计算',sources:'数据来源与回购口径'};
+  $('#source-title').textContent=project.ticker+' · '+titles[mode];
+  const financial=`<p>${esc(state.start)} — ${esc(state.end)} · ${state.days} 天 · UTC</p>
+    <div class="financial-inputs">
+      <div><span>流通市值</span><strong>${exactMoney(market.market_cap)}</strong></div>
+      <div><span>FDV</span><strong>${exactMoney(m.fdv)}</strong></div>
+      <div><span>协议收入</span><strong>${exactMoney(m.revenue)}</strong></div>
+      <div><span>回购 · ${esc(project.capture.stat_label)}</span><strong>${exactMoney(m.holder)}</strong></div>
+    </div>
+    <p>${esc(info.market_note)} 行情时间 ${esc(market.last_updated||'未知')}</p>
+    <p>${esc(info.revenue_note)} ${esc(project.capture.stat_note)}</p>${comparisonNote(project)}
+    <div class="financial-dialog-summary"><div><span>P/S</span>${valuationPair(ref.psMc,ref.psFdv)}</div><div><span>持币者回报倍数</span>${valuationPair(ref.peMc,ref.peFdv)}</div></div>
+    <div class="source-formula"><h3>年化回购／销毁收益率</h3>
+      <p>${known(m.holder)?`${exactMoney(m.holder)} × 365 ÷ ${state.days} = ${exactMoney(m.holderAnnual)}。按流通市值为 ${pct(m.grossYieldMc)}，按 FDV 为 ${pct(m.grossYieldFdv)}。`:'当前窗口没有可单独年化的回购金额。'}</p>
+      <p>P/S 用估值除以年化协议收入（${exactMoney(m.revenueAnnual)}），持币者回报倍数用估值除以年化回购金额。分母为零或缺少完整数据时不显示倍数。</p></div>`;
+  $('#source-content').innerHTML=mode==='supply'?catalogSupplyMarkup(project):mode==='financial'
+    ?financial+`<details class="source-detail"><summary>来源与保存响应</summary>${catalogSources(project)}</details>`
+    :catalogSources(project);
+  if(mode==='financial')renderWallet($('#source-content'),project);
+  if(!$('#source-dialog').open)$('#source-dialog').showModal();
+  $('#source-dialog').scrollTop=0;
+}
+
+function renderCatalogDetail(project) {
+  const m=calculate(project,state.days,valuationBasis),t=esc(project.ticker);
+  const cards=[['当前价格',price(project.market.current_price)],['协议收入',amount(m.revenue,true)],
+    [known(m.holder)?project.capture.stat_label:'可计回购金额',amount(m.holder,true)],['回购占收入',pct(m.holderCapture)]];
+  const tabs=[['flow','收入与估值'],['buybacks','回购计划与执行'],['supply','供应与解锁'],['sources','数据来源']];
+  detail.innerHTML=`<div class="detail-head"><h2>${t} / ${esc(project.name)}</h2><span class="badge">${esc(project.sector)}</span></div>
+    <div class="mini-stats">${cards.map(([label,value])=>`<div><span>${esc(label)}</span><strong>${esc(value)}</strong></div>`).join('')}</div>
+    <div class="detail-tabs" role="tablist" aria-label="代币详情内容">${tabs.map(([id,label])=>`<button id="tab-${id}" role="tab" data-detail-tab="${id}" aria-controls="panel-${id}">${label}</button>`).join('')}</div>
+    <section id="panel-buybacks" data-detail-panel="buybacks" role="tabpanel" aria-labelledby="tab-buybacks" hidden></section>
+    <section id="panel-flow" data-detail-panel="flow" role="tabpanel" aria-labelledby="tab-flow" hidden>
+      ${catalogAccounts(project)}
+      <button class="detail-formula">查看 ${t} 的年化收益率与估值计算</button>
+    </section>
+    <section id="panel-supply" data-detail-panel="supply" role="tabpanel" aria-labelledby="tab-supply" hidden>${catalogSupplyMarkup(project)}</section>
+    <section id="panel-sources" data-detail-panel="sources" role="tabpanel" aria-labelledby="tab-sources" hidden>${catalogSources(project)}</section>`;
+  detail.querySelector('.detail-formula').onclick=()=>catalogDialog(project,'financial');
+}
+
 function renderDetail() {
+  disposeAmm();
   $('#detail').hidden=!state.detailOpen;
-  $('#close-detail').hidden=!state.detailOpen;
   if(!state.detailOpen) return;
   const project = snapshot.projects.find(p=>p.ticker===state.ticker);
+  if (project.catalog_metrics){
+    renderCatalogDetail(project);
+    bindDetailTabs();
+    return;
+  }
   const m = calculate(project,state.days,valuationBasis);
   const burn=isReserveBurn(project)?burnStats(project,state.start,state.end):null;
   const annual=burn?bnbAnnualBurnStats(project,state.end,{fdv:m.fdv}):null;
   $('#detail').innerHTML = `<div class="detail-head"><div><span class="eyebrow">${esc(project.sector)}</span><h2>${esc(project.ticker)} / ${esc(project.name)}</h2></div><span class="badge">${esc(captureBadge(project))}</span></div>
-  <div class="mini-stats"><div><span>当前价格</span><strong>${price(project.market.current_price)}</strong></div><div><span>${annual?'近365天季度销毁枚数':'回购／销毁占收入'}</span><strong>${annual?amount(annual.tokens):pct(m.holderCapture)}</strong></div><div><span>${annual?'近365天销毁收益率 · 流通市值':'回购／销毁占手续费'}</span><strong>${annual?pct(annual.yieldMc):pct(m.feeCapture)}</strong></div><div><span>流通占总量</span><strong>${pct(m.floatRatio)}</strong></div></div>
-  <div class="detail-tabs" role="tablist" aria-label="代币详情内容">${[['flow','收入流向'],['supply','供应与解锁'],['history','历史与政策'],['sources','数据来源'],['conclusion','分析结论']].map(([id,label])=>`<button id="tab-${id}" role="tab" data-detail-tab="${id}" aria-controls="panel-${id}" aria-selected="${state.detailTab===id}">${label}</button>`).join('')}</div>
+  <div class="mini-stats compact-metrics">${[
+    ['当前价格',price(project.market.current_price)],
+    annual?['近365天季度销毁枚数',amount(annual.tokens)]:['回购／销毁占收入',pct(m.holderCapture)],
+    annual?['近365天销毁收益率 · 流通市值',pct(annual.yieldMc)]:['回购／销毁占手续费',pct(m.feeCapture)],
+    ['流通占总量',pct(m.floatRatio)]
+  ].filter(([,value])=>value!=='—').map(([name,value])=>`<div><span>${name}</span><strong>${value}</strong></div>`).join('')}</div>
+  <div class="detail-tabs" role="tablist" aria-label="代币详情内容">${[['flow','收入流向'],['buybacks','回购计划与执行'],['supply','供应与解锁'],['history','历史与政策'],['sources','数据来源'],['conclusion','分析结论']].map(([id,label])=>`<button id="tab-${id}" role="tab" data-detail-tab="${id}" aria-controls="panel-${id}" aria-selected="${state.detailTab===id}">${label}</button>`).join('')}</div>
   <section id="panel-flow" data-detail-panel="flow" role="tabpanel" aria-labelledby="tab-flow" hidden>
   ${moneyFlowMarkup(project,state.days)}
   ${project.fee_normalization?`<details class="card"><summary>${isHypeFeeReconciliation(project)?'费用去重与99%的核对细节':'费用去重的核对细节'}</summary>${feeReconciliation(project,m)}</details>`:''}
   <details class="card detail-disclosure"><summary>业务与回购机制</summary><h3>收入从哪里来</h3><p>${esc(project.business)}</p><h3>持续性与周期</h3><p>${esc(project.sustainability)}</p><h3>进入代币的路径</h3><p>${esc(project.capture.policy)}</p><p><strong>分母：</strong>${esc(project.capture.denominator)}</p><p><strong>数据口径：</strong>${esc(project.capture.basis)}</p></details>
-  </section><section id="panel-supply" data-detail-panel="supply" role="tabpanel" aria-labelledby="tab-supply" hidden>
+  </section><section id="panel-buybacks" data-detail-panel="buybacks" role="tabpanel" aria-labelledby="tab-buybacks" hidden></section>
+  <section id="panel-supply" data-detail-panel="supply" role="tabpanel" aria-labelledby="tab-supply" hidden>
   <article class="card"><h3>供应与稀释</h3><div class="mini-stats"><div><span>当前流通量</span><strong>${amount(project.market.circulating_supply)}</strong></div><div><span>数据源总量</span><strong>${amount(project.market.total_supply)}</strong></div><div><span>最大供应量</span><strong>${amount(project.market.max_supply)}</strong></div><div><span>初始分配量</span><strong>${amount(project.initial_supply)}</strong></div></div><div class="allocation" aria-label="初始分配">${(project.allocations||[]).map((x,i)=>`<span style="width:${x.pct}%;--opacity:${.35+i*.11}" title="${esc(x.label)} ${x.pct}%"></span>`).join('')}</div><div class="allocation-labels">${(project.allocations||[]).map(x=>`<span>${esc(x.label)} ${x.pct}%</span>`).join('')}</div><details class="source-detail"><summary>分配与供应口径</summary><p>${esc(project.allocation_note)}</p><p>${esc(project.supply_note)}</p><p class="accent">${esc(project.supply_ledger?.note)}</p></details>${fdvDetailMarkup(project)}</article>
   ${onchainSupplyMarkup(project)}
   ${supplyDetailMarkup(project)}
@@ -436,6 +668,15 @@ function renderDetail() {
   <section id="panel-sources" data-detail-panel="sources" role="tabpanel" aria-labelledby="tab-sources" hidden>
   <article class="card"><h3>来源与口径检查</h3><p>${esc(project.capture.annualization_note)}</p><div class="sources">${(project.sources||[]).map(link).join('')} ${link({title:'市场快照',url:project.market.source})}</div><div class="data-status">市场供应商时间：${esc(project.market.last_updated)} · 来源数据截至：${esc(project.flow_end)} · 所选统计期间：${esc(state.start)} → ${esc(state.end)} · ${isReserveBurn(project)?'已核季度记录 '+burn.count+' 笔；手续费日序列与Gas模型已接入，逐日实际销毁未核，实时观察另标时点':'数据完整性：'+Object.entries(m.coverage||{}).filter(([key])=>['fees','revenue','holders'].includes(key)).map(([key,w])=>`${key} ${w.coverage_days}/${w.days}天`).join(' / ')}</div>${historyCoverageMarkup(project)}<details class="source-detail"><summary>数据抓取状态与来源</summary><ul>${[...(project.data_sources||[]),project.price_source||{},{kind:'market',...snapshot.source_status['coingecko-markets']}].map(source=>`<li>${esc(source.kind||'price')} · ${esc(source.status||'unknown')} · ${esc(source.retrieved_at||'未知抓取时间')}<br><a href="${esc(source.url)}" target="_blank" rel="noreferrer">${esc(source.url)}</a>${source.refresh_error?`<br>${esc(source.refresh_error)}`:''}</li>`).join('')}</ul></details></article></section>`;
   $('#detail').insertAdjacentHTML('beforeend', `<section id="panel-conclusion" data-detail-panel="conclusion" role="tabpanel" aria-labelledby="tab-conclusion" hidden>${conclusionMarkup(project)}</section>`);
+  bindDetailTabs();
+}
+
+function bindDetailTabs(){
+  const close=document.createElement('button');
+  close.id='close-detail';
+  close.textContent='收起详情';
+  close.addEventListener('click',closeDetail);
+  detail.querySelector('.detail-head').append(close);
   document.querySelectorAll('[data-detail-tab]').forEach(button=>{
     button.addEventListener('click',()=>showDetailTab(button.dataset.detailTab));
     button.addEventListener('keydown',event=>{
@@ -456,8 +697,8 @@ function renderSupplyOverview() {
   $('#supply-overview').innerHTML=`<div class="section-title"><h2 id="supply-heading">总量、流通与未来释放</h2><span>从 ${esc(snapshot.as_of)} 起算 · 与收入窗口独立</span></div>
   <div class="supply-definitions"><div><span>当前总量 · 存量</span><p>数据源统计的当前总量；对销毁和储备的处理方式可能不同。</p></div><div><span>未来解锁 / 释放 · 流量</span><p>解除处置限制或从储备转出。不一定增发，也不等于当日卖出。</p></div><div><span>净供应变化 · 期间差额</span><p>新增减去退出；总量与流通分别算。例如销毁10M、解锁30M：总量−10M，流通可能+20M。</p></div></div>
   <div class="table-wrap"><table class="supply-summary"><thead><tr><th>项目 / 展示的释放项目</th><th>当前流通 / 数据源总量</th><th>两者差额<br><small>并非全都即将解锁</small></th><th>未来30天</th><th>未来90天</th><th>未来365天<br><small>枚数 / 当前流通</small></th></tr></thead><tbody>${snapshot.projects.map(project=>{
-    const c=primaryComponent(project), f=project.supply_forecast;
-    return `<tr class="${state.detailOpen&&state.ticker===project.ticker?'selected':''}"><td><button class="token-select" data-token="${esc(project.ticker)}" aria-pressed="${state.detailOpen&&state.ticker===project.ticker}"><strong>${esc(project.ticker)}</strong><span>${esc(c?.label||'未取得排期')}</span></button><span class="evidence ${esc(c?.evidence||'unknown')}">${esc(evidenceNames[c?.evidence]||'尚未核实')}</span></td><td>${amount(project.market.circulating_supply)}<span class="number-sub">${amount(project.market.total_supply)}</span></td><td>${known(project.market.total_supply)&&known(project.market.circulating_supply)?amount(project.market.total_supply-project.market.circulating_supply):'—'}</td>${[30,90,365].map(days=>`<td>${supplyWindowMarkup(project,c,days,days===365)}</td>`).join('')}</tr>`;
+    const c=primaryComponent(project), release=project.catalog_metrics?.supply;
+    return `<tr class="${state.detailOpen&&state.ticker===project.ticker?'selected':''}"><td><button class="token-select" data-token="${esc(project.ticker)}" aria-pressed="${state.detailOpen&&state.ticker===project.ticker}"><strong>${esc(project.ticker)}</strong><span>${esc(release?.label||c?.label||'未取得排期')}</span></button><span class="evidence ${esc(c?.evidence||'unknown')}">${esc(release ? (known(release.tokens)?'查看依据':'数据缺失') : evidenceNames[c?.evidence]||'尚未核实')}</span></td><td>${amount(project.market.circulating_supply)}<span class="number-sub">${amount(project.market.total_supply)}</span></td><td>${known(project.market.total_supply)&&known(project.market.circulating_supply)?amount(project.market.total_supply-project.market.circulating_supply):'—'}</td>${[30,90,365].map(days=>`<td>${supplyWindowMarkup(project,c,days,days===365)}</td>`).join('')}</tr>`;
   }).join('')}</tbody></table></div><p class="footnote">数量单位：K=千、M=百万、B=十亿，均为对应代币枚数。每行只展示一个主要释放项目，其他类别见下方项目明细。官方预算、第三方归属模型、奖励速度外推不可当作同一置信度；均不是已核实未来流通增量。部分计划可用，不代表完整净供应已知。排期只覆盖部分日期时保留已列数量，另外标明截止日期和缺口，不用零填满剩余日期。</p>`;
 }
 
@@ -555,14 +796,13 @@ $('#custom-range-form').addEventListener('submit',async event=>{
   event.preventDefault();
   if(await applyRange($('#range-start').value,$('#range-end').value)) toggleCustomRange(false);
 });
-$('#token-selector').addEventListener('change',event=>event.target.value?selectToken(event.target.value):closeDetail());
-$('#close-detail').addEventListener('click',closeDetail);
+$('#token-selector').addEventListener('change',event=>event.target.value?selectToken(event.target.value,true):closeDetail());
 $('#metric-help').addEventListener('click',()=>{
   sourceRequest?.abort();
   $('#source-title').textContent='指标说明';
   $('#source-content').innerHTML=`<dl class="metric-guide">
     <div><dt>持币收益范围</dt><dd>${esc(HOLDER_RETURN_RULE)} BNB → asBNB 的收益排除；质押奖励仍作为供应释放压力统计。</dd></div>
-    <div><dt>流通市值 / FDV</dt><dd>流通市值只按已流通代币估值；FDV采用CoinGecko完全稀释估值，考虑尚未流通的供应。每项指标的两行使用同一份年化金额。</dd></div>
+    <div><dt>流通市值 / FDV</dt><dd>流通市值只按已流通代币估值；FDV采用行情源报告的完全稀释估值（FOR 来自 CoinMarketCap，其他来自 CoinGecko），考虑尚未流通的供应。每项指标的两行使用同一份年化金额。</dd></div>
     <div><dt>协议收入</dt><dd>所选期间内协议获得的收入统计，尚未扣完整经营成本。不是项目净利润；标为“待核”的项目未取得独立营业收入。</dd></div>
     <div><dt>P/S</dt><dd>估值 ÷ 年化收入统计。UNI的兑换估值单独标记，不视为独立营业收入。</dd></div>
     <div><dt>持币者回报倍数</dt><dd>参考P/E：估值 ÷ 年化回购／销毁统计。它衡量代币价值捕获，不是项目净利润P/E。</dd></div>
@@ -582,31 +822,37 @@ document.querySelectorAll('[data-sort]').forEach(button=>button.addEventListener
   renderComparison();
 }));
 $('#reset-sort').addEventListener('click',()=>{
-  state.sort={key:null,direction:'desc'};
+  state.sort={key:'marketCap',direction:'desc'};
   renderComparison();
 });
 const controlsObserver=new ResizeObserver(()=>{
   const timeHeight=$('#research-controls').getBoundingClientRect().height;
-  const tokenHeight=$('#token-controls').getBoundingClientRect().height;
   document.documentElement.style.setProperty('--research-controls-height',`${timeHeight}px`);
-  document.documentElement.style.setProperty('--detail-controls-height',`${timeHeight+tokenHeight}px`);
+  document.documentElement.style.setProperty('--detail-controls-height',`${timeHeight}px`);
+  const wrap=$('#comparison-scroll'), table=wrap.firstElementChild;
+  const fits=table.offsetWidth<=wrap.clientWidth+1;
+  wrap.classList.toggle('fits',fits);
+  wrap.style.setProperty('--column-height',(fits?table.tHead.offsetHeight:0)+'px');
 });
 controlsObserver.observe($('#research-controls'));
-controlsObserver.observe($('#token-controls'));
+controlsObserver.observe($('#comparison-scroll'));
+controlsObserver.observe($('#comparison-scroll thead'));
 setRangeBusy(true);
 try {
-  const response = await fetch('../data/dashboard-lite.json',{cache:'no-cache'});
+  const response=await fetch('../data/dashboard-lite.json',{cache:'no-cache'});
   if (!response.ok) throw Error(`读取数据失败 (${response.status})`);
   snapshot = await response.json();
   if (!snapshot.projects?.length) throw Error('快照没有项目，请运行更新脚本。');
   if (snapshot.delivery?.version!==1) throw Error('轻量快照尚未生成，请运行 scripts/web_assets.py');
+  // Only the financial snapshot determines membership in this view.
+  snapshot.projects=sortProjects(snapshot.projects,state.sort);
   baseSnapshot=snapshot;
   historyLoader=new HistoryLoader(baseSnapshot);
   state.end=snapshot.completed_day_cutoff_utc;
   state.start=startForDays(state.end,state.days);
   for (const input of [$('#range-start'),$('#range-end')]) {input.min=earliestHistory();input.max=state.end;}
   if (!snapshot.projects.some(project=>project.ticker===state.ticker)) state.ticker=snapshot.projects[0].ticker;
-  $('#token-selector').innerHTML='<option value="">选择代币…</option>'+snapshot.projects.map(project=>`<option value="${esc(project.ticker)}">${esc(project.ticker)} · ${esc(project.name)}</option>`).join('');
+  $('#token-selector').innerHTML='<option value="">查看代币详情…</option>'+snapshot.projects.map(project=>`<option value="${esc(project.ticker)}">${esc(project.ticker)} · ${esc(project.name)}</option>`).join('');
   $('#token-selector').disabled=false;
   $('#range-error').textContent='';
   setRangeBusy(false);
@@ -619,7 +865,7 @@ try {
 
 function viewSummary() {
   return {as_of:snapshot.as_of,flow_end:snapshot.completed_day_cutoff_utc,start:state.start,end:state.end,days:state.days,preset:state.preset,history_earliest:earliestHistory(),basis:valuationBasis,ticker:state.ticker,detail_open:state.detailOpen,detail_tab:state.detailTab,chart_history_loaded:historyLoader.ready(state.ticker,state.start,state.end),financial_columns:['ps','holder_return_multiple'],comparison_sort:{...state.sort},
-    rows:orderedProjects().map(p=>{const m=calculate(p,state.days,valuationBasis),ref=calculateReferenceMultiples(p,state.days,valuationBasis),annual=isReserveBurn(p)?bnbAnnualBurnStats(p,state.end,{fdv:m.fdv}):null;return {ticker:p.ticker,gross_proxy_yield_mc:m.grossYieldMc,
+    rows:orderedProjects().map(p=>{const m=calculate(p,state.days,valuationBasis),ref=calculateReferenceMultiples(p,state.days,valuationBasis),annual=isReserveBurn(p)?bnbAnnualBurnStats(p,state.end,{fdv:m.fdv}):null;return {ticker:p.ticker,market_cap:p.market.market_cap,fdv:m.fdv,protocol_revenue:m.revenue,window_buyback:m.holder,catalog_release:p.catalog_metrics?.supply?.tokens,gross_proxy_yield_mc:m.grossYieldMc,
       gross_proxy_yield_fdv:m.grossYieldFdv,
       ps_revenue_mc:m.psRevenueMc,ps_revenue_fdv:m.psRevenueFdv,pe_mc:m.peMc,pe_fdv:m.peFdv,net_income_status:m.netIncomeStatus,revenue_status:m.revenueStatus,reported_api_revenue_usd:m.reportedRevenue,protocol_revenue_share:m.revenueShare,buyback_burn_share_of_revenue:m.holderCapture,
       reference_pe_mc:ref.peMc,reference_pe_fdv:ref.peFdv,reference_ps_mc:ref.psMc,reference_ps_fdv:ref.psFdv,reference_revenue_status:ref.revenueStatus,reference_contains_oneoff:ref.containsOneoff,
@@ -643,7 +889,7 @@ function registerResearchTools() {
     execute(input){if(input && Object.keys(input).length) throw Error('No arguments accepted');return viewSummary();}
   },{
     name:'configure_token_research_view',title:'选择研究项目与窗口',
-    description:'Change only the visible project and observation window on this local research dashboard. Valuation always uses CoinGecko FDV. No trading, publishing or source edits.',
+    description:'Change only the visible project and observation window on this local research dashboard. Valuation uses the market provider’s reported FDV. No trading, publishing or source edits.',
     inputSchema:{type:'object',properties:{ticker:{type:'string',enum:snapshot.projects.map(project=>project.ticker)},days:{type:'integer',enum:[7,30,90,365,1095,1825]},start:{type:'string',format:'date'},end:{type:'string',format:'date'}},required:['ticker'],oneOf:[{required:['days']},{required:['start','end']}],additionalProperties:false},
     annotations:{readOnlyHint:false,untrustedContentHint:true},
     async execute(input){
